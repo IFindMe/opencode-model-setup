@@ -11,11 +11,26 @@ import re
 import sys
 
 from . import __version__
-from .config import (DEFAULT_CONFIG, ConfigError, has_comments, load_config,
-                     save_config, upsert_model, upsert_provider)
-from .server import (DEFAULT_URL, REQUEST_TIMEOUT, ServerError, detect_context,
-                     extra_bits, fetch_models, model_status, normalize_url,
-                     test_model)
+from .config import (
+    DEFAULT_CONFIG,
+    ConfigError,
+    has_comments,
+    load_config,
+    save_config,
+    upsert_model,
+    upsert_provider,
+)
+from .server import (
+    DEFAULT_URL,
+    REQUEST_TIMEOUT,
+    ServerError,
+    detect_context,
+    extra_bits,
+    fetch_models,
+    model_status,
+    normalize_url,
+    test_model,
+)
 
 _TTY = sys.stdout.isatty()
 

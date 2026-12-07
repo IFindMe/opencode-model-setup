@@ -80,7 +80,7 @@ def strip_jsonc(text: str) -> str:
 def load_config(path: str) -> dict:
     """Load the config; create a minimal in-memory skeleton when it is absent."""
     try:
-        with open(path, "r", encoding="utf-8-sig") as file:
+        with open(path, encoding="utf-8-sig") as file:
             raw = file.read()
         cleaned = strip_jsonc(raw).strip()
         if not cleaned:

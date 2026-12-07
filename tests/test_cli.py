@@ -6,7 +6,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from opencode_model_setup.cli import (
-    _unique_model_key, main, parse_args, resolve_select_arg, slugify,
+    _unique_model_key,
+    main,
+    parse_args,
+    resolve_select_arg,
+    slugify,
 )
 
 

@@ -6,7 +6,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from opencode_model_setup.config import (
-    ConfigError, load_config, save_config, strip_jsonc, upsert_model,
+    ConfigError,
+    load_config,
+    save_config,
+    strip_jsonc,
+    upsert_model,
     upsert_provider,
 )
 

@@ -4,9 +4,15 @@ import unittest
 from unittest.mock import patch
 
 from opencode_model_setup.server import (
-    ServerError, _NoRedirectHandler, detect_context, extra_bits, fetch_models,
-    model_status, normalize_url, test_model as probe_model,
+    ServerError,
+    _NoRedirectHandler,
+    detect_context,
+    extra_bits,
+    fetch_models,
+    model_status,
+    normalize_url,
 )
+from opencode_model_setup.server import test_model as probe_model
 
 
 class FakeResponse:
