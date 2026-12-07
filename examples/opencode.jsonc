@@ -10,20 +10,16 @@
       },
       "models": {
         "my-model": {
-          "modelID": "unsloth/My-Model-GGUF",
-          "name": "My Model (local)",
+          "modelID": "organization/My-Model-GGUF",
+          "name": "My local model",
           "capabilities": {
-            "tools": true,
+            "tools": false,
             "input": ["text"],
             "output": ["text"]
           },
           "limit": {
             "context": 32768,
             "output": 8192
-          },
-          "compatibility": {
-            "reasoningField": "reasoning_content",
-            "maxTokensField": "max_tokens"
           }
         }
       }

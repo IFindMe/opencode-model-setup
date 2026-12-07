@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="title desc">
+  <title id="title">How opencode-model-setup works</title>
+  <desc id="desc">The tool discovers models from an OpenAI-compatible server, lets you select and test them, then safely merges a provider into OpenCode configuration.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1220"/><stop offset="1" stop-color="#17243a"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#62d5c8"/><stop offset="1" stop-color="#79a9ff"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000000" flood-opacity=".25"/></filter>
+  </defs>
+  <rect width="1280" height="420" rx="26" fill="url(#bg)"/>
+  <text x="56" y="62" fill="#93a9c7" font-family="Inter,Segoe UI,sans-serif" font-size="15" font-weight="700" letter-spacing="2.5">LOCAL MODEL SETUP · ONE COMMAND</text>
+  <text x="56" y="112" fill="#f2f6fc" font-family="Inter,Segoe UI,sans-serif" font-size="31" font-weight="750">From model endpoint to OpenCode</text>
+  <text x="56" y="143" fill="#9fb0c8" font-family="Inter,Segoe UI,sans-serif" font-size="16">Discover · select · verify · configure — without hand-editing provider JSON</text>
+  <g filter="url(#shadow)">
+    <rect x="56" y="184" width="310" height="178" rx="18" fill="#111e31" stroke="#2c415e"/>
+    <rect x="485" y="184" width="310" height="178" rx="18" fill="#142a3b" stroke="#4b9e9a" stroke-width="1.5"/>
+    <rect x="914" y="184" width="310" height="178" rx="18" fill="#111e31" stroke="#2c415e"/>
+  </g>
+  <g font-family="Inter,Segoe UI,sans-serif">
+    <text x="82" y="220" fill="#7bc8ff" font-size="12" font-weight="700" letter-spacing="1.5">01 · INFERENCE SERVER</text>
+    <text x="82" y="254" fill="#f2f6fc" font-size="22" font-weight="700">Your local LLM</text>
+    <text x="82" y="283" fill="#a9bad0" font-size="14">llama.cpp · vLLM · Ollama</text>
+    <text x="82" y="306" fill="#a9bad0" font-size="14">LM Studio · Unsloth · more</text>
+    <rect x="82" y="326" width="105" height="22" rx="6" fill="#203c56"/>
+    <text x="94" y="341" fill="#c3e4ff" font-size="12" font-family="ui-monospace,monospace">/v1/models</text>
+    <text x="511" y="220" fill="#7ee0d1" font-size="12" font-weight="700" letter-spacing="1.5">02 · DISCOVER &amp; CONFIGURE</text>
+    <text x="511" y="254" fill="#f2f6fc" font-size="22" font-weight="700">opencode-model-setup</text>
+    <rect x="511" y="273" width="258" height="42" rx="9" fill="#091521" stroke="#294d5a"/>
+    <text x="527" y="299" fill="#80e3d4" font-size="13" font-family="ui-monospace,SFMono-Regular,Consolas,monospace">$ ... --select all --test</text>
+    <text x="511" y="341" fill="#a9c9c8" font-size="13">Validated models · safe merge · backup</text>
+    <text x="940" y="220" fill="#b9a2ff" font-size="12" font-weight="700" letter-spacing="1.5">03 · READY TO USE</text>
+    <text x="940" y="254" fill="#f2f6fc" font-size="22" font-weight="700">OpenCode config</text>
+    <rect x="940" y="273" width="258" height="75" rx="9" fill="#091521" stroke="#354461"/>
+    <text x="956" y="297" fill="#c0aaff" font-size="13" font-family="ui-monospace,SFMono-Regular,Consolas,monospace">providers.local</text>
+    <text x="956" y="319" fill="#a9bad0" font-size="12" font-family="ui-monospace,SFMono-Regular,Consolas,monospace">models · limits · capabilities</text>
+    <text x="956" y="338" fill="#a9bad0" font-size="12" font-family="ui-monospace,SFMono-Regular,Consolas,monospace">API key via environment</text>
+  </g>
+  <g fill="none" stroke="url(#accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M385 273 H460 M449 262 L460 273 L449 284"/>
+    <path d="M814 273 H889 M878 262 L889 273 L878 284"/>
+  </g>
+  <text x="640" y="397" text-anchor="middle" fill="#7288a5" font-family="Inter,Segoe UI,sans-serif" font-size="12">Python standard library only at runtime · No model downloads · No server management</text>
+</svg>

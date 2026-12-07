@@ -1,166 +1,264 @@
+<div align="center">
+
 # opencode-model-setup
 
-Point [OpenCode](https://opencode.ai) at **any locally-served model** in one
-interactive command. It talks to your server's `/v1/models` API, lists what is
-available (loaded and unloaded), lets you pick, and writes a correct provider
-block into your OpenCode config — merging safely with what's already there.
+**Connect OpenCode to your local LLM server in one command.**
 
-Works with any **OpenAI-compatible** server: llama.cpp (`llama-server`),
-[Unsloth Studio](https://unsloth.ai), vLLM, LM Studio, Ollama's OpenAI
-endpoint, koboldcpp, text-generation-webui, gateways, and more.
+Discover models exposed by an OpenAI-compatible API, choose what to use, test it,
+and safely add the provider to your OpenCode configuration.
 
-## Features
+[![CI](https://github.com/IFindMe/opencode-model-setup/actions/workflows/ci.yml/badge.svg)](https://github.com/IFindMe/opencode-model-setup/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen)](#)
 
-- 🔎 **Dynamic discovery** — fetches the model list live from `<url>/models`
-- 🟢 **Status aware** — groups *loaded* models (ready now) separately from
-  *unloaded* ones (loaded on demand by the server)
-- 📊 **Auto-fills settings** — reads `context_length`, quant, and other
-  metadata the server reports, so defaults are usually correct
-- ✅ **Optional smoke test** — sends a tiny request to verify each selected
-  model actually responds (and warms up unloaded ones)
-- 🧩 **Safe merging** — keeps existing providers/models/settings, supports
-  JSONC (comments + trailing commas), and writes a `.bak` backup first
-- 🔐 **No secrets in files** — can store the API key as an `{env:VAR}`
-  reference instead of inline
-- 🐍 **Zero dependencies** — Python 3.8+ stdlib only
+[Quick start](#quick-start) · [Features](#what-it-does) · [CLI reference](#cli-reference) · [Troubleshooting](#troubleshooting)
 
-## Install
+</div>
 
-```bash
-# From a clone of this repo
-pip install .
+<p align="center">
+  <img src="assets/workflow.svg" alt="Workflow: discover models from a local inference server, select and configure them, then use them in OpenCode" width="100%">
+</p>
 
-# Or just run it directly, no install needed
-python3 -m opencode_model_setup
-```
+---
 
-## Usage
+## The problem
 
-### Interactive (the main flow)
+OpenCode supports custom OpenAI-compatible providers, but connecting a local inference
+server means discovering its exact model IDs, creating provider configuration, and
+getting context limits and compatibility settings right.
+
+**opencode-model-setup automates that setup.** Point it at your server, select the
+models it advertises, and let it merge the provider into your existing OpenCode config.
+
+## Quick start
+
+Requires Python 3.10+ and an OpenAI-compatible server exposing `/v1/models`.
+The optional `--test` check also uses `/v1/chat/completions`.
+
+### Run without installing
 
 ```bash
-opencode-model-setup
-# or: python3 -m opencode_model_setup
+git clone https://github.com/IFindMe/opencode-model-setup.git
+cd opencode-model-setup
+python3 -m opencode_model_setup --url http://127.0.0.1:8000/v1
 ```
 
-```text
-=== OpenCode model setup ===
+### Install as a command
 
-Server URL [http://127.0.0.1:8000/v1]: http://100.100.3.6:8000/v1
+With [pipx](https://pipx.pypa.io/):
 
-Endpoint: http://100.100.3.6:8000/v1/models
-API key (hidden input, leave empty if none): ****
-
-Found 3 model(s).
-
-Loaded models (ready now):
-  • unsloth/Qwen4-35B-A3B-GGUF  LOADED  (quant=UD-Q4_K_XL, context=400000)
-
-Unloaded models (server loads them on demand):
-  • unsloth/Inkling-2-Mini-GGUF  UNLOADED  (quant=UD-IQ1_M)
-  • local/Inkling-2-Mini-GGUF    UNLOADED  (quant=q8_0)
-
-Select: 1
-
---- Provider ---
-Provider id (config key) [local]: unsloth-local
-...
-Write to /home/you/.config/opencode/opencode.jsonc? [Y/n]: y
-Backup: /home/you/.config/opencode/opencode.jsonc.bak
-Wrote /home/you/.config/opencode/opencode.jsonc
-
-Configured models:
-  unsloth-local/qwen4-35b-a3b
+```bash
+pipx install git+https://github.com/IFindMe/opencode-model-setup.git
+opencode-model-setup --url http://127.0.0.1:8000/v1
 ```
 
-Then in OpenCode: `/models` → pick your model. Config reloads live, no restart
-needed.
+Or install inside a virtual environment:
 
-### Common options
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+```
+
+The CLI lists loaded models first, then unloaded/unknown models. Select one or more
+models and follow the prompts. The default OpenCode config path is
+`~/.config/opencode/opencode.jsonc`.
+
+### Non-interactive setup
+
+```bash
+opencode-model-setup \
+  --url http://gpu-box:8000/v1 \
+  --provider local-gpu \
+  --select all \
+  --yes
+```
+
+Non-interactive mode uses conservative defaults: tool calling is disabled unless you
+pass `--tools`, context length is taken from server metadata when available (otherwise
+32,768), output limit defaults to the lower of 8,192 and the selected context window, and
+OpenCode's compatibility auto-detection is left enabled. Use `--dry-run` to preview the result before writing.
+
+For authenticated servers, use an environment variable rather than putting the key in
+command history:
+
+```bash
+export LOCAL_LLM_API_KEY='your-token'
+opencode-model-setup \
+  --url https://gpu-box:8000/v1 \
+  --api-key-env LOCAL_LLM_API_KEY \
+  --provider local-gpu \
+  --select all \
+  --yes
+```
+
+The generated OpenCode config stores `{env:LOCAL_LLM_API_KEY}`, not the token itself.
+Export the variable in the environment used to launch OpenCode as well.
+
+## What it does
+
+- **Live model discovery** — reads the server's `/models` endpoint and validates the
+  model IDs before offering them for selection.
+- **Loaded-state awareness** — groups models reported as loaded/ready separately from
+  unloaded or unknown models. Unknown status is not guessed.
+- **Metadata-assisted defaults** — detects common context-window fields; lets you
+  override context and output limits.
+- **Optional completion test** — sends a minimal chat completion and can warm up a
+  model. It retries the alternate token-limit field only when the server rejects the
+  first field as unsupported.
+- **OpenCode-aware config** — writes the documented OpenAI-compatible provider shape,
+  including model IDs, capabilities, limits and optional compatibility fields.
+- **Safe config updates** — merges into existing provider settings, validates config
+  structure, creates timestamped backups, and uses an atomic replacement.
+- **Secret-conscious handling** — supports hidden key entry and environment-variable
+  references. `--dry-run` redacts inline API keys.
+- **Small by design** — Python standard library only at runtime.
+
+## Supported servers
+
+Any server that implements the OpenAI-compatible endpoints used above should work.
+Examples include:
+
+| Server | Typical API base URL |
+|---|---|
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) | `http://host:8080/v1` |
+| [Unsloth Studio](https://unsloth.ai/) | `http://host:8000/v1` |
+| [vLLM](https://docs.vllm.ai/) | `http://host:8000/v1` |
+| [LM Studio](https://lmstudio.ai/) | `http://host:1234/v1` |
+| [Ollama](https://ollama.com/) | `http://host:11434/v1` |
+| [KoboldCpp](https://github.com/LostRuins/koboldcpp) | Use its OpenAI-compatible API URL |
+| [text-generation-webui](https://github.com/oobabooga/text-generation-webui) | Use its OpenAI extension URL |
+
+Server-specific endpoint paths and authentication settings vary. Supply the API base
+URL advertised by your server; reverse-proxy path prefixes are preserved. Redirects are
+not followed, so bearer credentials are never forwarded to an unexpected redirect target.
+
+## CLI reference
 
 | Option | Description |
 |---|---|
-| `--url URL` | Server URL (skips the prompt). Bare `host:port` is accepted. |
-| `--api-key KEY` | Bearer token (skips the hidden prompt). |
-| `--config PATH` | Config file (default `~/.config/opencode/opencode.jsonc`). |
-| `--list` | Only list the server's models, change nothing. |
-| `--select SPEC` | `1,3`, `2-4`, model ids, or `all` — skips the picker. |
-| `--test` | Verify each selected model with a tiny completion first. |
-| `--yes` / `-y` | Accept all defaults without asking (needs `--select`). |
-| `--provider ID` | Provider key to write under `providers`. |
-| `--dry-run` | Print the resulting config without writing. |
-| `--no-backup` | Skip the `.bak` copy. |
+| `--url URL` | API base URL. Accepts `host:port`, `http(s)://host:port`, or a full path such as `/openai/v1`. |
+| `--api-key-env NAME` | Read the bearer token from an environment variable and store an OpenCode env reference. |
+| `--api-key KEY` | Supply a bearer token directly. **Avoid on shared systems:** command arguments may be visible in process listings and shell history. |
+| `--config PATH` | OpenCode config path. |
+| `--provider ID` | Provider key under `providers`. Default: `local`. |
+| `--provider-name NAME` | Human-readable provider name. |
+| `--list` | Discover and list models without changing config. |
+| `--select SPEC` | Select indexes (`1,3`), ranges (`2-4`), model IDs, or `all`. |
+| `--test` | Test selected models before adding them. Failed models are skipped by default in `--yes` mode. |
+| `--yes`, `-y` | Use safe defaults without interactive prompts; requires `--select`. |
+| `--context TOKENS` | Override the context-window value for selected models. |
+| `--output TOKENS` | Override the output-token limit for selected models. |
+| `--tools` / `--no-tools` | Explicitly set tool-calling capability. Default in `--yes`: disabled. |
+| `--reasoning-field NAME` | Record the custom streamed reasoning field, e.g. `reasoning_content`. |
+| `--max-tokens-field FIELD` | Record `auto`, `max_tokens`, or `max_completion_tokens` compatibility. |
+| `--timeout SECONDS` | Model discovery timeout (default: 15). |
+| `--test-timeout SECONDS` | Per-model completion-test timeout (default: 120). |
+| `--dry-run` | Print the proposed config without writing. Inline secrets are redacted. |
+| `--no-backup` | Disable the timestamped pre-write backup. |
+| `--version` | Print the installed version. |
 
-### Examples
+### Useful examples
+
+List the models served by llama.cpp:
 
 ```bash
-# Just see what a server offers
-opencode-model-setup --url http://gpu-box:8000/v1 --list
-
-# Configure everything the server has, auto-verify, no questions asked
-opencode-model-setup --url http://gpu-box:8000/v1 --select all --test --yes
-
-# Add one specific model to an existing config, preview first
-opencode-model-setup --url http://gpu-box:8000/v1 \
-  --select unsloth/Qwen4-35B-A3B-GGUF --dry-run
-
-# Non-default config location (e.g. a project-local one)
-opencode-model-setup --config ./opencode.jsonc --url http://127.0.0.1:1234/v1
+opencode-model-setup --url http://gpu-box:8081/v1 --list
 ```
 
-## What it writes
+Configure one exact model ID and inspect the generated config:
 
-For the example server above, the config ends up like:
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "providers": {
-    "unsloth-local": {
-      "name": "Unsloth local",
-      "package": "@opencode/ai/providers/openai-compatible",
-      "settings": {
-        "baseURL": "http://100.100.3.6:8000/v1",
-        "apiKey": "{env:UNSLOTH_LOCAL_API_KEY}"
-      },
-      "models": {
-        "qwen4-35b-a3b": {
-          "modelID": "unsloth/Qwen4-35B-A3B-GGUF",
-          "name": "unsloth/Qwen4-35B-A3B-GGUF",
-          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
-          "limit": { "context": 400000, "output": 8192 },
-          "compatibility": {
-            "reasoningField": "reasoning_content",
-            "maxTokensField": "max_tokens"
-          }
-        }
-      }
-    }
-  }
-}
+```bash
+opencode-model-setup \
+  --url http://gpu-box:8000/v1 \
+  --provider unsloth-local \
+  --select 'unsloth/Inkling-2-Mini-GGUF' \
+  --dry-run
 ```
 
-See [`examples/opencode.jsonc`](examples/opencode.jsonc) for a minimal
-template. Full reference: [OpenCode providers docs](https://opencode.ai/docs/providers).
+Configure all models and mark tool calling as supported:
 
-## Notes & troubleshooting
+```bash
+opencode-model-setup \
+  --url http://gpu-box:8000/v1 \
+  --provider local-gpu \
+  --select all \
+  --tools \
+  --yes
+```
 
-- **API key as env var**: if the config stores `{env:MY_KEY}`, export it in the
-  shell that starts OpenCode: `export MY_KEY=sk-...`
-- **Unloaded models**: servers like llama.cpp load a model on the first
-  request; the first response may be slow. `--test` pre-warms them. Note some
-  servers (e.g. Unsloth Studio) have a **"switch model by request"** setting —
-  if it is off, requesting an unloaded model returns an error until you enable
-  it or load the model manually. The tool detects this during `--test`.
-- **Reasoning models**: if the server streams thinking in `reasoning_content`
-  (common with GGUF reasoners), answer *yes* to the reasoning prompt so
-  OpenCode displays it correctly.
-- **Comments in config**: the tool preserves existing settings and merges into
-  JSONC, but when it saves, the file is rewritten as plain JSON (it warns
-  first if comments were present).
-- **Wrong context limit?** The tool only guesses from server metadata; verify
-  against your server's launch flags (e.g. `--ctx-size`).
+Use a separate config file:
+
+```bash
+opencode-model-setup --config ./opencode.json --url http://127.0.0.1:1234/v1
+```
+
+## How compatibility fields work
+
+The tool leaves optional compatibility settings unset by default so OpenCode can use
+its own detection behavior.
+
+- **Reasoning field:** set `--reasoning-field reasoning_content` only when your server's
+  streamed assistant response actually contains that field. The name is server/model
+  dependent; it is not inferred from the model name.
+- **Token-limit field:** leave it at `auto` unless you have verified that the provider
+  requires `max_tokens` or `max_completion_tokens`. `--test` checks the endpoint's
+  behavior where possible, but it does not prove that every OpenCode feature works.
+- **Tool calling:** enable it only for models and servers that support tool-call
+  requests. A plain text completion test does not validate tool calling.
+
+OpenCode configuration reference: <https://opencode.ai/docs/providers>.
+
+## Configuration safety and behavior
+
+- Existing unrelated providers, models and custom provider settings are retained. When a selected model already exists, generated fields are refreshed while unrelated custom model keys are kept.
+- Before replacing an existing config, a timestamped `*.bak.<UTC timestamp>` copy is
+  created unless `--no-backup` is specified.
+- The new file is written to a temporary file in the same directory and atomically
+  replaced, reducing the chance of leaving a truncated config after interruption.
+- New config files are created with owner-only permissions (`0600`); existing file
+  permissions are retained.
+- JSONC is accepted on input. Saving normalizes it to JSON, so comments and trailing
+  commas are **not preserved**.
+- `--dry-run` does not create directories, backups or config files.
+
+## Troubleshooting
+
+**No models found**  
+Check that the server is running and that `--url` points to the API base URL, normally
+ending in `/v1`. Verify the endpoint directly with `curl http://HOST:PORT/v1/models`.
+
+**HTTP 401 / 403**  
+The endpoint requires authentication or the supplied key is invalid. Use
+`--api-key-env NAME` or enter the key at the hidden prompt.
+
+**Model appears as unloaded**  
+This is server metadata, not necessarily an error. Some servers load a model only after
+its first completion request; `--test` can trigger that load.
+
+**Wrong context window**  
+The server may report the model's theoretical maximum rather than the runtime context
+configured for the loaded instance. Check the server launch flags and use `--context`
+to override the value.
+
+**Model test fails**  
+Check the server's `/chat/completions` endpoint, model ID, API key and server logs. The
+smoke test validates basic text generation only; it does not test reasoning streaming,
+vision, structured output or tool calling.
+
+## Development
+
+```bash
+python3 -m pip install -e '.[dev]'
+python3 -m unittest discover -s tests -v
+ruff check .
+python3 -m build
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development standards and [SECURITY.md](SECURITY.md)
+for vulnerability reporting.
 
 ## License
 
-[MIT](LICENSE)
+MIT — see [LICENSE](LICENSE).
