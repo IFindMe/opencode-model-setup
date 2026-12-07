@@ -1,11 +1,13 @@
 import contextlib
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from opencode_model_setup.cli import (
+    _redact_inline_api_keys,
     _unique_model_key,
     main,
     parse_args,
@@ -71,6 +73,23 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(result, 1)
             self.assertFalse(config_path.exists())
             self.assertIn("No verified models remain", output.getvalue())
+
+    def test_dry_run_redacts_inline_keys_in_all_providers(self):
+        config = {
+            "providers": {
+                "local": {"settings": {"apiKey": "local-secret"}},
+                "remote": {"settings": {"apiKey": "remote-secret"}},
+                "env": {"settings": {"apiKey": "{env:REMOTE_API_KEY}"}},
+                "empty": {"settings": {}},
+            }
+        }
+        rendered = _redact_inline_api_keys(config)
+        self.assertEqual(rendered["providers"]["local"]["settings"]["apiKey"], "<redacted>")
+        self.assertEqual(rendered["providers"]["remote"]["settings"]["apiKey"], "<redacted>")
+        self.assertEqual(rendered["providers"]["env"]["settings"]["apiKey"], "{env:REMOTE_API_KEY}")
+        self.assertNotIn("local-secret", json.dumps(rendered))
+        self.assertNotIn("remote-secret", json.dumps(rendered))
+        self.assertEqual(config["providers"]["local"]["settings"]["apiKey"], "local-secret")
 
     def test_yes_requires_explicit_selection_and_secret_env(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

@@ -355,6 +355,24 @@ def _provider_id(value: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value))
 
 
+def _redact_inline_api_keys(config: dict) -> dict:
+    """Return a JSON-safe copy with inline API keys redacted in every provider."""
+    redacted = json.loads(json.dumps(config))
+    providers = redacted.get("providers", {})
+    if not isinstance(providers, dict):
+        return redacted
+    for provider in providers.values():
+        if not isinstance(provider, dict):
+            continue
+        settings = provider.get("settings", {})
+        if not isinstance(settings, dict):
+            continue
+        api_key = settings.get("apiKey")
+        if isinstance(api_key, str) and not api_key.startswith("{env:"):
+            settings["apiKey"] = "<redacted>"
+    return redacted
+
+
 def _main(args: argparse.Namespace) -> int:
     print(bold("=== OpenCode model setup ===") + "\n")
     raw_url = args.url or (DEFAULT_URL if args.yes else ask("Server URL", DEFAULT_URL))
@@ -455,11 +473,7 @@ def _main(args: argparse.Namespace) -> int:
         return 1
 
     if args.dry_run:
-        display_config = json.loads(json.dumps(config))
-        settings = display_config.get("providers", {}).get(provider_id, {}).get("settings", {})
-        api_key_value = settings.get("apiKey")
-        if isinstance(api_key_value, str) and not api_key_value.startswith("{env:"):
-            settings["apiKey"] = "<redacted>"
+        display_config = _redact_inline_api_keys(config)
         print(bold(f"\n=== DRY RUN — proposed config for {config_path} ===\n"))
         print(json.dumps(display_config, indent=2, ensure_ascii=False))
         return 0
