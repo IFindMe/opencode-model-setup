@@ -105,7 +105,7 @@ def has_comments(path: str) -> bool:
     if not os.path.exists(path):
         return False
     try:
-        with open(path, "r", encoding="utf-8-sig") as file:
+        with open(path, encoding="utf-8-sig") as file:
             raw = file.read()
         return strip_jsonc(raw) != raw
     except (OSError, UnicodeError, ConfigError):
