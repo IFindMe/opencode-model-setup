@@ -9,7 +9,7 @@ Manage existing providers and models directly, then discover and add models from
 [![CI](https://github.com/IFindMe/opencode-model-setup/actions/workflows/ci.yml/badge.svg)](https://github.com/IFindMe/opencode-model-setup/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen)](#)
+[![TUI](https://img.shields.io/badge/interface-terminal%20TUI-6A5ACD)](#interactive-tui)
 
 [Quick start](#quick-start) · [Install](#install) · [Features](#what-it-does) · [CLI reference](#cli-reference) · [Troubleshooting](#troubleshooting)
 
@@ -76,9 +76,9 @@ cd opencode-model-setup
 bash install.sh
 ```
 
-The manager opens an interactive menu and reads your existing configuration. Its default
-path is `~/.config/opencode/opencode.jsonc`. Choose **Discover/add models from server**
-when you want to query an OpenAI-compatible endpoint.
+The manager opens a full-screen, keyboard-driven terminal UI and reads your existing configuration. Its default
+path is `~/.config/opencode/opencode.jsonc`. Use the provider and model tables to navigate,
+inspect, edit, set defaults, remove entries, or launch model discovery.
 
 ### Non-interactive setup
 
@@ -112,10 +112,21 @@ opencode-model-setup-add \
 The generated OpenCode config stores `{env:LOCAL_LLM_API_KEY}`, not the token itself.
 Export the variable in the environment used to launch OpenCode as well.
 
-## Interactive management
+## Interactive TUI
 
-Run `opencode-model-setup` to open the manager. It operates directly on the existing
+Run `opencode-model-setup` to open the full-screen Textual interface. It operates directly on the existing
 `providers` and `models` objects; it does not write private tags or ownership fields.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Navigate provider and model tables |
+| `e` | Edit selected provider |
+| `m` | Edit selected model |
+| `d` | Set selected model as the default |
+| `x` | Remove selected model, or provider when no model is selected |
+| `a` | Discover/add models from a compatible server |
+| `r` | Reload the config from disk |
+| `q` | Quit |
 
 The menu supports:
 
@@ -136,6 +147,7 @@ the original setup CLI options documented below.
 
 ## What it does
 
+- **Full-screen terminal UI** — keyboard navigation, provider/model tables, edit dialogs, destructive-action confirmation, and status feedback.
 - **Live model discovery** — reads the server's `/models` endpoint and validates the
   model IDs before offering them for selection.
 - **Loaded-state awareness** — groups models reported as loaded/ready separately from
@@ -151,7 +163,7 @@ the original setup CLI options documented below.
   structure, creates timestamped backups, and uses an atomic replacement.
 - **Secret-conscious handling** — supports hidden key entry and environment-variable
   references. `--dry-run` redacts inline API keys.
-- **Small by design** — Python standard library only at runtime.
+- **Small by design** — Textual provides the terminal UI; configuration parsing and safe writes use the Python standard library.
 
 ## Supported servers
 
