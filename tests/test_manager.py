@@ -2,9 +2,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from opencode_model_setup.config import save_config
-
 from opencode_model_setup.cli import _read_api_key, parse_args
+from opencode_model_setup.config import save_config
 from opencode_model_setup.manager import ProviderModelManager, edit_model, set_default
 from opencode_model_setup.server import ServerError
 
