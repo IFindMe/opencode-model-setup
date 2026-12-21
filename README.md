@@ -45,21 +45,21 @@ It does not require `pipx`, `sudo`, or changes to system Python.
 Review the installer before running it:
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/IFindMe/opencode-model-setup/main/install.sh
-less install.sh
-bash install.sh
+curl -fsSLo /tmp/opencode-model-setup-install.sh https://raw.githubusercontent.com/IFindMe/opencode-model-setup/main/install.sh
+less /tmp/opencode-model-setup-install.sh
+bash /tmp/opencode-model-setup-install.sh
 ```
 
 To install the current feature branch before it is merged:
 
 ```bash
-bash install.sh --branch feature/provider-model-manager
+bash /tmp/opencode-model-setup-install.sh --branch feature/provider-model-manager
 ```
 
 To update, download the latest installer again and run it. To uninstall:
 
 ```bash
-bash install.sh --uninstall
+bash /tmp/opencode-model-setup-install.sh --uninstall
 ```
 
 If `~/.local/bin` is not already in your `PATH`, add it to your shell profile:
