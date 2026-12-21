@@ -102,6 +102,22 @@ class TuiWorkflowRegressionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("not an object", str(app.query_one("#details").render()))
                 self.assertFalse(app.query_one("#edit-model").display)
 
+    async def test_failed_reload_keeps_last_valid_configuration_visible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = f"{directory}/opencode.json"
+            save_config(config_path, {"providers": {"gpu": {"models": {}}}}, backup=False)
+            app = ProviderModelManager(config_path)
+            async with app.run_test() as pilot:
+                await pilot.pause()
+                previous_config = app.config
+                save_config(config_path, {"providers": []}, backup=False)
+                app.reload_config()
+                self.assertEqual(app.config, previous_config)
+                self.assertEqual(app.query_one("#providers").row_count, 1)
+                self.assertIn("keeping the last successfully loaded", str(
+                    app.query_one("#status").render()
+                ))
+
     async def test_catalog_refresh_runs_in_worker_and_updates_ui(self):
         with tempfile.TemporaryDirectory() as directory:
             config_path = f"{directory}/opencode.json"
