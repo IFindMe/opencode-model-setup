@@ -761,6 +761,17 @@ class ProviderModelManager(App):
             self.notify_status("Tool calling must be true, false, or blank.", "error")
             return
 
+        effective_context = parsed_limits.get("context", limit.get("context"))
+        effective_output = parsed_limits.get("output", limit.get("output"))
+        try:
+            if (effective_context is not None and effective_output is not None
+                    and int(effective_output) > int(effective_context)):
+                self.notify_status("Output token limit cannot exceed the context window.", "error")
+                return
+        except (TypeError, ValueError):
+            # Preserve unrelated edits when an existing legacy limit is malformed.
+            pass
+
         model["name"] = values["name"].strip() or old_key
         model["modelID"] = values["model_id"].strip() or old_key
         if parsed_limits:
