@@ -191,12 +191,13 @@ def select_interactive(models: list[dict], order: list[int]) -> list[dict]:
     print("Enter model numbers (e.g. '1', '1,3', '2-4'), 'all', or 'q'.")
     while True:
         try:
-            answer = input(f"{bold('Select')}: ").strip().lower()
+            answer = input(f"{bold('Select')}: ").strip()
         except (EOFError, KeyboardInterrupt) as exc:
             raise PromptAborted from exc
-        if answer in ("q", "quit", "exit"):
+        command = answer.lower()
+        if command in ("q", "quit", "exit"):
             return []
-        if answer in ("all", "*"):
+        if command in ("all", "*"):
             return [models[index] for index in order]
         try:
             chosen = _parse_selection(answer, models, order)
