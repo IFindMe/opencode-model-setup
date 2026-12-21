@@ -474,6 +474,8 @@ class ProviderModelManager(App):
             return
         provider = _providers(self.config).get(self.provider_id, {})
         if not isinstance(provider, dict):
+            self.update_details()
+            self.update_action_bar()
             return
         models = _models(provider)
         installed_by_id = {}
