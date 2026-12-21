@@ -3,9 +3,9 @@
 # Install/update opencode-model-setup for the current user.
 #
 # Usage:
-#   ./install.sh
-#   OPENCODE_MODEL_SETUP_BRANCH=feature/provider-model-manager ./install.sh
-#   ./install.sh --uninstall
+#   bash install.sh
+#   OPENCODE_MODEL_SETUP_BRANCH=feature/provider-model-manager bash install.sh
+#   bash install.sh --uninstall
 #
 set -Eeuo pipefail
 
@@ -36,9 +36,9 @@ usage() {
 Install or update opencode-model-setup for the current user.
 
 Usage:
-  ./install.sh [--branch NAME]
+  bash install.sh [--branch NAME]
   ./install.sh --uninstall
-  OPENCODE_MODEL_SETUP_BRANCH=NAME ./install.sh
+  OPENCODE_MODEL_SETUP_BRANCH=NAME bash install.sh
 
 Options:
   --branch NAME   Install from a Git branch (default: main)
