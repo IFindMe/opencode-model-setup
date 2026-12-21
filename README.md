@@ -4,8 +4,7 @@
 
 **Manage OpenCode providers and models, and connect compatible LLM servers.**
 
-Discover models exposed by an OpenAI-compatible API, choose what to use, test it,
-and safely add the provider to your OpenCode configuration.
+Manage existing providers and models directly, then discover and add models from compatible servers.
 
 [![CI](https://github.com/IFindMe/opencode-model-setup/actions/workflows/ci.yml/badge.svg)](https://github.com/IFindMe/opencode-model-setup/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -28,8 +27,8 @@ OpenCode supports custom OpenAI-compatible providers, but connecting a local inf
 server means discovering its exact model IDs, creating provider configuration, and
 getting context limits and compatibility settings right.
 
-**opencode-model-setup automates that setup.** Point it at your server, select the
-models it advertises, and let it merge the provider into your existing OpenCode config.
+**opencode-model-setup manages that configuration over its full lifecycle.** Inspect, edit,
+rename, set defaults, and remove providers or models offline. Discover models only when needed.
 
 ## Quick start
 
@@ -61,9 +60,9 @@ python3 -m venv .venv
 python -m pip install .
 ```
 
-The CLI lists loaded models first, then unloaded/unknown models. Select one or more
-models and follow the prompts. The default OpenCode config path is
-`~/.config/opencode/opencode.jsonc`.
+The manager opens an interactive menu and reads your existing configuration. Its default
+path is `~/.config/opencode/opencode.jsonc`. Choose **Discover/add models from server**
+when you want to query an OpenAI-compatible endpoint.
 
 ### Non-interactive setup
 
@@ -81,7 +80,8 @@ pass `--tools`, context length is taken from server metadata when available (oth
 OpenCode's compatibility auto-detection is left enabled. Use `--dry-run` to preview the result before writing.
 
 For authenticated servers, use an environment variable rather than putting the key in
-command history:
+command history. Existing provider credentials are reused during model discovery, so they
+are not requested again:
 
 ```bash
 export LOCAL_LLM_API_KEY='your-token'
@@ -157,6 +157,8 @@ URL advertised by your server; reverse-proxy path prefixes are preserved. Redire
 not followed, so bearer credentials are never forwarded to an unexpected redirect target.
 
 ## CLI reference
+
+The options below belong to `opencode-model-setup-add`; the primary `opencode-model-setup` command opens the interactive manager.
 
 | Option | Description |
 |---|---|
