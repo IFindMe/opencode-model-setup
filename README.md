@@ -2,7 +2,7 @@
 
 # opencode-model-setup
 
-**Connect OpenCode to your local LLM server in one command.**
+**Manage OpenCode providers and models, and connect compatible LLM servers.**
 
 Discover models exposed by an OpenAI-compatible API, choose what to use, test it,
 and safely add the provider to your OpenCode configuration.
@@ -41,7 +41,7 @@ The optional `--test` check also uses `/v1/chat/completions`.
 ```bash
 git clone https://github.com/IFindMe/opencode-model-setup.git
 cd opencode-model-setup
-python3 -m opencode_model_setup --url http://127.0.0.1:8000/v1
+python3 -m opencode_model_setup
 ```
 
 ### Install as a command
@@ -50,7 +50,7 @@ With [pipx](https://pipx.pypa.io/):
 
 ```bash
 pipx install git+https://github.com/IFindMe/opencode-model-setup.git
-opencode-model-setup --url http://127.0.0.1:8000/v1
+opencode-model-setup
 ```
 
 Or install inside a virtual environment:
@@ -95,6 +95,28 @@ opencode-model-setup \
 
 The generated OpenCode config stores `{env:LOCAL_LLM_API_KEY}`, not the token itself.
 Export the variable in the environment used to launch OpenCode as well.
+
+## Interactive management
+
+Run `opencode-model-setup` to open the manager. It operates directly on the existing
+`providers` and `models` objects; it does not write private tags or ownership fields.
+
+The menu supports:
+
+- List providers, endpoints, credential status, models, and the current default model.
+- Edit provider display name, base URL, and credentials (keep, replace, or remove).
+- Edit model display name, API model ID, context/output limits, and tool capability.
+- Rename model keys and keep the configured default model reference in sync.
+- Set or clear the default model.
+- Remove a model or provider after explicit confirmation.
+- Discover and add models from a compatible server.
+
+Existing credentials are reused during discovery. Environment-variable references remain
+references; their values are never displayed. Missing referenced variables produce an
+actionable error rather than silently prompting for a different key.
+
+For scripted or non-interactive discovery, use `opencode-model-setup-add`; it retains
+the original setup CLI options documented below.
 
 ## What it does
 
