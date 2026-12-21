@@ -11,7 +11,7 @@ import os
 import re
 from copy import deepcopy
 
-from .config import ConfigError, DEFAULT_CONFIG, load_config, save_config
+from .config import DEFAULT_CONFIG, ConfigError, load_config, save_config
 
 
 def _ask(prompt: str, default: str = "") -> str:
