@@ -11,6 +11,11 @@ import os
 import re
 from copy import deepcopy
 
+from textual.app import App, ComposeResult
+from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen
+from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static
+
 from .config import DEFAULT_CONFIG, ConfigError, load_config, save_config
 
 
@@ -277,58 +282,455 @@ def add_models(config_path: str) -> int:
     return setup_main(["--config", config_path, "--provider", provider_id, "--url", endpoint])
 
 
+class EditDialog(ModalScreen[dict | None]):
+    """Small reusable form dialog for editing provider/model fields."""
+
+    CSS = """
+    EditDialog { align: center middle; }
+    #dialog { width: 76; max-height: 90%; border: round $accent; background: $surface; padding: 1 2; }
+    #dialog-title { text-style: bold; margin-bottom: 1; }
+    .field-label { margin-top: 1; color: $text-muted; }
+    #dialog-buttons { height: 3; margin-top: 1; align-horizontal: right; }
+    #dialog-buttons Button { margin-left: 1; }
+    """
+
+    def __init__(self, title: str, fields: list[tuple[str, str, str, bool]]) -> None:
+        super().__init__()
+        self.dialog_title = title
+        self.fields = fields
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="dialog"):
+            yield Static(self.dialog_title, id="dialog-title")
+            for field_id, label, value, secret in self.fields:
+                yield Label(label, classes="field-label")
+                yield Input(value=value, password=secret, id=field_id)
+            with Horizontal(id="dialog-buttons"):
+                yield Button("Cancel", variant="default", id="cancel")
+                yield Button("Save", variant="primary", id="save")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel":
+            self.dismiss(None)
+        elif event.button.id == "save":
+            self.dismiss({
+                field_id: self.query_one(f"#{field_id}", Input).value
+                for field_id, _, _, _ in self.fields
+            })
+
+
+class ConfirmDialog(ModalScreen[bool]):
+    """Explicit confirmation before destructive changes."""
+
+    CSS = """
+    ConfirmDialog { align: center middle; }
+    #confirm-box { width: 60; border: round $warning; background: $surface; padding: 1 2; }
+    #confirm-buttons { height: 3; margin-top: 1; align-horizontal: right; }
+    #confirm-buttons Button { margin-left: 1; }
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__()
+        self.message = message
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="confirm-box"):
+            yield Static(self.message)
+            with Horizontal(id="confirm-buttons"):
+                yield Button("Cancel", id="cancel")
+                yield Button("Confirm", variant="error", id="confirm")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id == "confirm")
+
+
+class ProviderModelManager(App):
+    """Full-screen terminal interface for OpenCode provider/model management."""
+
+    TITLE = "OpenCode Provider & Model Manager"
+    SUB_TITLE = "Manage providers, models and defaults"
+    CSS = """
+    Screen { layout: vertical; }
+    #summary { height: 3; padding: 1 2; background: $panel; }
+    #workspace { height: 1fr; }
+    #provider-pane { width: 1fr; min-width: 32; border: round $primary; margin: 0 1 1 1; }
+    #model-pane { width: 2fr; min-width: 48; border: round $primary; margin: 0 1 1 0; }
+    .pane-title { height: 1; text-style: bold; padding-left: 1; background: $boost; }
+    DataTable { height: 1fr; }
+    #details { height: 7; padding: 1; border-top: solid $primary; }
+    #actions { height: auto; min-height: 3; padding: 0 1; }
+    #actions Button { margin: 0 1 1 0; }
+    #status { height: 2; padding: 0 2; color: $text-muted; }
+    """
+
+    BINDINGS = [
+        ("q", "quit", "Quit"),
+        ("e", "edit_provider", "Edit provider"),
+        ("m", "edit_model", "Edit model"),
+        ("d", "set_default", "Set default"),
+        ("x", "remove_selected", "Remove"),
+        ("a", "discover", "Discover"),
+        ("r", "reload", "Reload"),
+    ]
+
+    def __init__(self, config_path: str, backup: bool = True) -> None:
+        super().__init__()
+        self.config_path = config_path
+        self.backup = backup
+        self.config: dict = {}
+        self.provider_id: str | None = None
+        self.model_key: str | None = None
+
+    def compose(self) -> ComposeResult:
+        yield Header()
+        yield Static("", id="summary")
+        with Horizontal(id="workspace"):
+            with Vertical(id="provider-pane"):
+                yield Static("PROVIDERS", classes="pane-title")
+                yield DataTable(id="providers", cursor_type="row", zebra_stripes=True)
+            with Vertical(id="model-pane"):
+                yield Static("MODELS", classes="pane-title")
+                yield DataTable(id="models", cursor_type="row", zebra_stripes=True)
+                yield Static("Select a provider and model to inspect details.", id="details")
+        with Horizontal(id="actions"):
+            yield Button("Edit provider [e]", id="edit-provider")
+            yield Button("Edit model [m]", id="edit-model")
+            yield Button("Set default [d]", id="default", variant="success")
+            yield Button("Discover/add [a]", id="discover", variant="primary")
+            yield Button("Remove [x]", id="remove", variant="error")
+            yield Button("Reload [r]", id="reload")
+        yield Static("Ready", id="status")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        providers = self.query_one("#providers", DataTable)
+        providers.add_columns("Provider ID", "Name", "Endpoint")
+        models = self.query_one("#models", DataTable)
+        models.add_columns("Model key", "Display name", "API model ID", "Context")
+        self.reload_config()
+
+    def notify_status(self, message: str, severity: str = "information") -> None:
+        self.query_one("#status", Static).update(message)
+        self.notify(message, severity=severity, timeout=4)
+
+    def reload_config(self) -> None:
+        try:
+            self.config = load_config(self.config_path)
+            self.refresh_tables()
+            self.notify_status(f"Loaded {self.config_path}")
+        except ConfigError as exc:
+            self.notify_status(str(exc), "error")
+
+    def refresh_tables(self) -> None:
+        provider_table = self.query_one("#providers", DataTable)
+        model_table = self.query_one("#models", DataTable)
+        provider_table.clear()
+        model_table.clear()
+        providers = _providers(self.config)
+        for provider_id, provider in providers.items():
+            if not isinstance(provider, dict):
+                provider_table.add_row(provider_id, "[invalid]", "", key=provider_id)
+                continue
+            settings = provider.get("settings", {})
+            settings = settings if isinstance(settings, dict) else {}
+            provider_table.add_row(
+                provider_id,
+                str(provider.get("name", provider_id)),
+                str(settings.get("baseURL", "")),
+                key=provider_id,
+            )
+        if self.provider_id not in providers:
+            self.provider_id = next(iter(providers), None)
+        if self.provider_id:
+            provider_table.move_cursor(row=list(providers).index(self.provider_id))
+            self.populate_models()
+        else:
+            self.model_key = None
+        default = self.config.get("model", "(not set)")
+        self.query_one("#summary", Static).update(
+            f"Config: {self.config_path}    Default model: {default}    "
+            f"Providers: {len(providers)}"
+        )
+
+    def populate_models(self) -> None:
+        table = self.query_one("#models", DataTable)
+        table.clear()
+        self.model_key = None
+        if not self.provider_id:
+            return
+        provider = _providers(self.config).get(self.provider_id, {})
+        if not isinstance(provider, dict):
+            return
+        models = _models(provider)
+        for key, model in models.items():
+            if not isinstance(model, dict):
+                table.add_row(key, "[invalid]", "", "", key=key)
+                continue
+            limit = model.get("limit", {})
+            context = limit.get("context", "") if isinstance(limit, dict) else ""
+            table.add_row(
+                key,
+                str(model.get("name", key)),
+                str(model.get("modelID", key)),
+                str(context),
+                key=key,
+            )
+        if models:
+            self.model_key = next(iter(models))
+            table.move_cursor(row=0)
+        self.update_details()
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        if event.data_table.id == "providers":
+            self.provider_id = str(event.row_key.value)
+            self.populate_models()
+        elif event.data_table.id == "models":
+            self.model_key = str(event.row_key.value)
+            self.update_details()
+
+    def update_details(self) -> None:
+        details = self.query_one("#details", Static)
+        if not self.provider_id:
+            details.update("No provider selected.")
+            return
+        provider = _providers(self.config).get(self.provider_id, {})
+        if not isinstance(provider, dict):
+            details.update("Invalid provider entry.")
+            return
+        if not self.model_key:
+            details.update(f"Provider: {self.provider_id}\nNo models configured.")
+            return
+        model = _models(provider).get(self.model_key, {})
+        if not isinstance(model, dict):
+            details.update("Invalid model entry.")
+            return
+        limit = model.get("limit", {})
+        limit = limit if isinstance(limit, dict) else {}
+        default = self.config.get("model") == f"{self.provider_id}/{self.model_key}"
+        details.update(
+            f"Provider: {self.provider_id}    Model: {self.model_key}"
+            f"    {'[DEFAULT]' if default else ''}\n"
+            f"Name: {model.get('name', self.model_key)}    API ID: {model.get('modelID', self.model_key)}\n"
+            f"Context: {limit.get('context', '—')}    Output: {limit.get('output', '—')}"
+        )
+
+    def save_changes(self) -> None:
+        try:
+            backup_path = save_config(self.config_path, self.config, backup=self.backup)
+            self.refresh_tables()
+            message = f"Saved configuration: {self.config_path}"
+            if backup_path:
+                message += f" (backup: {os.path.basename(backup_path)})"
+            self.notify_status(message)
+        except ConfigError as exc:
+            self.notify_status(str(exc), "error")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        actions = {
+            "edit-provider": self.action_edit_provider,
+            "edit-model": self.action_edit_model,
+            "default": self.action_set_default,
+            "discover": self.action_discover,
+            "remove": self.action_remove,
+            "reload": self.reload_config,
+        }
+        action = actions.get(event.button.id)
+        if action:
+            action()
+
+    def action_edit_provider(self) -> None:
+        if not self.provider_id:
+            self.notify_status("Select a provider first.", "warning")
+            return
+        provider = _providers(self.config)[self.provider_id]
+        if not isinstance(provider, dict):
+            self.notify_status("Invalid provider entry.", "error")
+            return
+        settings = _provider_settings(provider)
+        self.push_screen(EditDialog(
+            f"Edit provider: {self.provider_id}",
+            [
+                ("name", "Display name", str(provider.get("name", self.provider_id)), False),
+                ("url", "Base URL", str(settings.get("baseURL", "")), False),
+                ("credential", "New API key (leave blank to keep)", "", True),
+                ("env", "Environment variable name (optional; takes precedence)", "", False),
+            ],
+        ), self.finish_provider_edit)
+
+    def finish_provider_edit(self, values: dict | None) -> None:
+        if values is None or not self.provider_id:
+            return
+        provider = _providers(self.config)[self.provider_id]
+        settings = _provider_settings(provider)
+        provider["name"] = values["name"].strip() or self.provider_id
+        if values["url"].strip():
+            settings["baseURL"] = values["url"].strip()
+        env_name = values["env"].strip()
+        secret = values["credential"]
+        if env_name:
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", env_name):
+                self.notify_status("Invalid environment variable name.", "error")
+                return
+            settings["apiKey"] = "{env:" + env_name + "}"
+        elif secret:
+            settings["apiKey"] = secret
+        self.save_changes()
+
+    def action_edit_model(self) -> None:
+        if not self.provider_id or not self.model_key:
+            self.notify_status("Select a model first.", "warning")
+            return
+        model = _models(_providers(self.config)[self.provider_id])[self.model_key]
+        if not isinstance(model, dict):
+            self.notify_status("Invalid model entry.", "error")
+            return
+        limit = model.get("limit", {})
+        limit = limit if isinstance(limit, dict) else {}
+        caps = model.get("capabilities", {})
+        caps = caps if isinstance(caps, dict) else {}
+        self.push_screen(EditDialog(
+            f"Edit model: {self.provider_id}/{self.model_key}",
+            [
+                ("key", "Model key", self.model_key, False),
+                ("name", "Display name", str(model.get("name", self.model_key)), False),
+                ("model_id", "API model ID", str(model.get("modelID", self.model_key)), False),
+                ("context", "Context tokens", str(limit.get("context", "")), False),
+                ("output", "Output tokens", str(limit.get("output", "")), False),
+                ("tools", "Tool calling: true / false / blank to keep",
+                 str(caps.get("tools", "" )).lower(), False),
+            ],
+        ), self.finish_model_edit)
+
+    def finish_model_edit(self, values: dict | None) -> None:
+        if values is None or not self.provider_id or not self.model_key:
+            return
+        provider = _providers(self.config)[self.provider_id]
+        models = _models(provider)
+        old_key = self.model_key
+        new_key = values["key"].strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", new_key):
+            self.notify_status("Invalid model key.", "error")
+            return
+        if new_key != old_key and new_key in models:
+            self.notify_status("That model key already exists.", "error")
+            return
+        model = models[old_key]
+        model["name"] = values["name"].strip() or old_key
+        model["modelID"] = values["model_id"].strip() or old_key
+        limit = model.setdefault("limit", {})
+        caps = model.setdefault("capabilities", {})
+        if not isinstance(limit, dict) or not isinstance(caps, dict):
+            self.notify_status("Model limit/capabilities must be objects.", "error")
+            return
+        for field in ("context", "output"):
+            raw = values[field].strip()
+            if raw:
+                if not raw.isdigit() or int(raw) <= 0:
+                    self.notify_status(f"{field} must be a positive integer.", "error")
+                    return
+                limit[field] = int(raw)
+        tools = values["tools"].strip().lower()
+        if tools in ("true", "false"):
+            caps["tools"] = tools == "true"
+        elif tools:
+            self.notify_status("Tool calling must be true, false, or blank.", "error")
+            return
+        if new_key != old_key:
+            rebuilt = {
+                new_key if key == old_key else key: value
+                for key, value in models.items()
+            }
+            provider["models"] = rebuilt
+            if self.config.get("model") == f"{self.provider_id}/{old_key}":
+                self.config["model"] = f"{self.provider_id}/{new_key}"
+            self.model_key = new_key
+        self.save_changes()
+
+    def action_set_default(self) -> None:
+        if not self.provider_id or not self.model_key:
+            self.notify_status("Select a model first.", "warning")
+            return
+        self.config["model"] = f"{self.provider_id}/{self.model_key}"
+        self.save_changes()
+
+    def action_remove(self) -> None:
+        if not self.provider_id:
+            self.notify_status("Select a provider first.", "warning")
+            return
+        if self.model_key:
+            message = f"Remove model '{self.provider_id}/{self.model_key}'?"
+        else:
+            message = f"Remove provider '{self.provider_id}' and all its models?"
+        self.push_screen(ConfirmDialog(message), self.finish_remove)
+
+    def finish_remove(self, confirmed: bool) -> None:
+        if not confirmed or not self.provider_id:
+            return
+        providers = _providers(self.config)
+        if self.model_key:
+            provider = providers[self.provider_id]
+            models = _models(provider)
+            model_ref = f"{self.provider_id}/{self.model_key}"
+            del models[self.model_key]
+        else:
+            model_ref = None
+            del providers[self.provider_id]
+        if model_ref and self.config.get("model") == model_ref:
+            self.config.pop("model", None)
+        if not model_ref and isinstance(self.config.get("model"), str):
+            if self.config["model"].startswith(self.provider_id + "/"):
+                self.config.pop("model", None)
+        self.model_key = None
+        self.provider_id = next(iter(providers), None)
+        self.save_changes()
+
+    def action_discover(self) -> None:
+        self.notify_status("Opening model discovery CLI; return here when it finishes.")
+        from .cli import main as setup_main
+        with self.suspend():
+            provider_id = input("Provider ID [local]: ").strip() or "local"
+            endpoint = input("OpenAI-compatible API base URL: ").strip()
+            if endpoint:
+                setup_main([
+                    "--config", self.config_path,
+                    "--provider", provider_id,
+                    "--url", endpoint,
+                ])
+        self.reload_config()
+
+    def action_reload(self) -> None:
+        self.reload_config()
+
+    def action_edit_provider(self) -> None:
+        self.action_edit_provider()
+
+    def action_edit_model(self) -> None:
+        self.action_edit_model()
+
+    def action_set_default(self) -> None:
+        self.action_set_default()
+
+    def action_remove_selected(self) -> None:
+        self.action_remove()
+
+    def action_discover(self) -> None:
+        self.action_discover()
+
+
 def run_manager(config_path: str, backup: bool = True) -> int:
     path = os.path.abspath(os.path.expanduser(config_path))
     try:
-        config = load_config(path)
+        load_config(path)
     except ConfigError as exc:
         print(f"ERROR: {exc}")
         return 1
-    print("OpenCode provider/model manager")
-    print(f"Config: {path}")
-    actions = {
-        "1": ("list", lambda: (_show(config), False)[1]),
-        "2": ("edit provider", lambda: edit_provider(config)),
-        "3": ("edit model", lambda: edit_model(config)),
-        "4": ("set default model", lambda: set_default(config)),
-        "5": ("remove provider/model", lambda: remove_entry(config)),
-        "6": ("discover/add models from server", None),
-        "q": ("quit", None),
-    }
-    while True:
-        print("\n1. List providers and models\n2. Edit provider\n3. Edit model"
-              "\n4. Set default model\n5. Remove provider/model"
-              "\n6. Discover/add models from server\nq. Quit")
-        try:
-            choice = input("Select action: ").strip().lower()
-            if choice == "q":
-                return 0
-            if choice not in actions:
-                print("Invalid selection.")
-                continue
-            if choice == "6":
-                result = add_models(path)
-                if result:
-                    print(f"Model setup exited with status {result}.")
-                config = load_config(path)
-                continue
-            before = deepcopy(config)
-            changed = actions[choice][1]()
-            if changed:
-                if _yes("Save these changes?", True):
-                    _save(path, config, backup)
-                else:
-                    config = before
-                    print("Changes discarded.")
-            elif config != before:
-                config = before
-        except (EOFError, KeyboardInterrupt):
-            print("\nExiting.")
-            return 130
-        except ConfigError as exc:
-            print(f"ERROR: {exc}")
-            config = load_config(path)
-
+    try:
+        ProviderModelManager(path, backup=backup).run()
+    except Exception as exc:
+        # Keep terminal setup errors visible instead of swallowing them.
+        print(f"Could not start the TUI: {exc}")
+        return 1
+    return 0
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
