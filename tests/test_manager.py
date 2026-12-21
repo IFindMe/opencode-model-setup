@@ -59,6 +59,36 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual(config["model"], "gpu/qwen")
 
 
+class CatalogManagerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pending_catalog_model_can_be_installed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = f"{directory}/opencode.json"
+            save_config(config_path, {
+                "providers": {
+                    "gpu": {
+                        "name": "GPU",
+                        "settings": {"baseURL": "http://localhost:8000/v1"},
+                        "models": {},
+                    }
+                }
+            }, backup=False)
+            app = ProviderModelManager(config_path)
+            async with app.run_test():
+                app.catalog_models = [{
+                    "id": "org/qwen-model",
+                    "name": "Qwen Model",
+                    "context_length": 65536,
+                }]
+                app.populate_models()
+                self.assertIsNone(app.model_key)
+                self.assertEqual(app.catalog_model_id, "org/qwen-model")
+                app.action_install_catalog_model()
+                installed = app.config["providers"]["gpu"]["models"]["org-qwen-model"]
+                self.assertEqual(installed["modelID"], "org/qwen-model")
+                self.assertEqual(installed["limit"]["context"], 65536)
+                self.assertFalse(installed["capabilities"]["tools"])
+
+
 class TuiSmokeTests(unittest.IsolatedAsyncioTestCase):
     async def test_tui_mounts_and_loads_provider_model_tables(self):
         with tempfile.TemporaryDirectory() as directory:
