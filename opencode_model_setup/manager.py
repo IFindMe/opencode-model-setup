@@ -430,11 +430,16 @@ class ProviderModelManager(App):
         self._catalog_refreshing = False
         self.query_one("#refresh-catalog", Button).disabled = False
         try:
-            self.config = load_config(self.config_path)
+            candidate = load_config(self.config_path)
+            _providers(candidate)  # Validate before replacing the last good in-memory config.
+            self.config = candidate
             self.refresh_tables()
             self.notify_status(f"Loaded {self.config_path}")
         except ConfigError as exc:
-            self.notify_status(str(exc), "error")
+            self.notify_status(
+                f"Reload failed; keeping the last successfully loaded configuration. {exc}",
+                "error",
+            )
 
     def refresh_tables(self) -> None:
         provider_table = self.query_one("#providers", DataTable)
