@@ -191,12 +191,13 @@ def select_interactive(models: list[dict], order: list[int]) -> list[dict]:
     print("Enter model numbers (e.g. '1', '1,3', '2-4'), 'all', or 'q'.")
     while True:
         try:
-            answer = input(f"{bold('Select')}: ").strip().lower()
+            answer = input(f"{bold('Select')}: ").strip()
         except (EOFError, KeyboardInterrupt) as exc:
             raise PromptAborted from exc
-        if answer in ("q", "quit", "exit"):
+        command = answer.lower()
+        if command in ("q", "quit", "exit"):
             return []
-        if answer in ("all", "*"):
+        if command in ("all", "*"):
             return [models[index] for index in order]
         try:
             chosen = _parse_selection(answer, models, order)
@@ -269,6 +270,11 @@ def configure_model(model: dict, auto: bool, args: argparse.Namespace,
             max_tokens_field = None if selected_field == "auto" else selected_field
         else:
             max_tokens_field = args.max_tokens_field
+
+    if output > context:
+        raise ValueError(
+            f"Max output tokens ({output}) cannot exceed the context window ({context})."
+        )
 
     entry = {
         "modelID": model_id,
@@ -467,10 +473,14 @@ def _main(args: argparse.Namespace) -> int:
         preferred_key = existing_key_by_id.get(model["id"])
         if preferred_key:
             used_keys.discard(preferred_key)
-        key, entry = configure_model(
-            model, auto=args.yes, args=args, used_keys=used_keys,
-            preferred_key=preferred_key,
-        )
+        try:
+            key, entry = configure_model(
+                model, auto=args.yes, args=args, used_keys=used_keys,
+                preferred_key=preferred_key,
+            )
+        except ValueError as exc:
+            print(red(str(exc)))
+            return 2
         entries[key] = entry
 
     if args.test:

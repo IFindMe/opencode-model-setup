@@ -14,6 +14,7 @@ from opencode_model_setup.cli import (
     main,
     parse_args,
     resolve_select_arg,
+    select_interactive,
     slugify,
 )
 
@@ -27,12 +28,34 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual([m["id"] for m in resolve_select_arg("1,3", self.models, self.order)], ["b", "c"])
         self.assertEqual([m["id"] for m in resolve_select_arg("a,b", self.models, self.order)], ["a", "b"])
 
+    def test_interactive_selection_preserves_case_sensitive_model_ids(self):
+        models = [{"id": "Qwen/Qwen3-Model"}, {"id": "org/Other"}]
+        with patch("builtins.input", return_value="Qwen/Qwen3-Model"):
+            selected = select_interactive(models, [0, 1])
+        self.assertEqual([model["id"] for model in selected], ["Qwen/Qwen3-Model"])
+
+    def test_interactive_commands_remain_case_insensitive(self):
+        models = [{"id": "Qwen/Qwen3-Model"}]
+        with patch("builtins.input", return_value="ALL"):
+            selected = select_interactive(models, [0])
+        self.assertEqual([model["id"] for model in selected], ["Qwen/Qwen3-Model"])
+
     def test_ranges_are_validated_and_deduplicated(self):
         self.assertEqual([m["id"] for m in resolve_select_arg("1-2,2", self.models, self.order)], ["b", "a"])
         with self.assertRaises(SystemExit):
             resolve_select_arg("3-1", self.models, self.order)
         with self.assertRaises(SystemExit):
             resolve_select_arg("4", self.models, self.order)
+
+    def test_output_limit_cannot_exceed_context_window(self):
+        args = argparse.Namespace(
+            context=8192, output=16384, tools=False, reasoning_field=None,
+            max_tokens_field="auto",
+        )
+        with self.assertRaisesRegex(ValueError, "cannot exceed"):
+            configure_model(
+                {"id": "org/model"}, auto=True, args=args, used_keys=set()
+            )
 
     def test_existing_model_key_is_reused_without_claiming_colliding_key(self):
         args = argparse.Namespace(
