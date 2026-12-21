@@ -123,6 +123,7 @@ Run `opencode-model-setup` to open the full-screen Textual interface. It operate
 | `e` | Edit selected provider |
 | `m` | Edit selected model |
 | `d` | Set selected model as the default |
+| `Ctrl+d` | Clear the default model |
 | `x` | Remove the selected model (with confirmation) |
 | `Shift+x` | Remove the selected provider and all its models (with confirmation) |
 | `a` | Discover/add models from a compatible server |
