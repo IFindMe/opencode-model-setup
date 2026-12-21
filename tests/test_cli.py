@@ -12,9 +12,9 @@ from opencode_model_setup.cli import (
     _unique_model_key,
     configure_model,
     main,
-    select_interactive,
     parse_args,
     resolve_select_arg,
+    select_interactive,
     slugify,
 )
 
