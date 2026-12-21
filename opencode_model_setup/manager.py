@@ -9,7 +9,6 @@ import argparse
 import getpass
 import os
 import re
-import sys
 from copy import deepcopy
 
 from .config import ConfigError, DEFAULT_CONFIG, load_config, save_config
