@@ -1,3 +1,4 @@
+import argparse
 import contextlib
 import io
 import json
@@ -9,6 +10,7 @@ from unittest.mock import patch
 from opencode_model_setup.cli import (
     _redact_inline_api_keys,
     _unique_model_key,
+    configure_model,
     main,
     parse_args,
     resolve_select_arg,
@@ -31,6 +33,21 @@ class SelectionTests(unittest.TestCase):
             resolve_select_arg("3-1", self.models, self.order)
         with self.assertRaises(SystemExit):
             resolve_select_arg("4", self.models, self.order)
+
+    def test_existing_model_key_is_reused_without_claiming_colliding_key(self):
+        args = argparse.Namespace(
+            context=None, output=None, tools=None, reasoning_field=None,
+            max_tokens_field="auto",
+        )
+        used = {"org-model", "org-model-legacy"}
+        key, entry = configure_model(
+            {"id": "org/model", "context_length": 32768},
+            auto=True, args=args, used_keys=used, preferred_key="org-model-legacy",
+        )
+        self.assertEqual(key, "org-model-legacy")
+        self.assertEqual(entry["modelID"], "org/model")
+        self.assertIn("org-model", used)
+        self.assertIn("org-model-legacy", used)
 
     def test_slug_collisions_get_stable_suffixes(self):
         used = set()

@@ -221,9 +221,13 @@ def resolve_select_arg(spec: str, models: list[dict], order: list[int]) -> list[
 
 
 def configure_model(model: dict, auto: bool, args: argparse.Namespace,
-                    used_keys: set[str]) -> tuple[str, dict]:
+                    used_keys: set[str], preferred_key: str | None = None) -> tuple[str, dict]:
     model_id = model["id"]
-    default_key = _unique_model_key(model_id, used_keys)
+    if preferred_key:
+        default_key = preferred_key
+        used_keys.add(default_key)
+    else:
+        default_key = _unique_model_key(model_id, used_keys)
     print(bold(f"\n--- Model: {model_id} ---"))
 
     if auto:
@@ -439,13 +443,34 @@ def _main(args: argparse.Namespace) -> int:
     if not _provider_id(provider_id):
         print(red("Provider id must start with a letter or number and contain only letters, numbers, '.', '_' or '-'."))
         return 2
+    existing_provider = providers.get(provider_id) if isinstance(providers, dict) else None
     default_provider_name = provider_id.replace("-", " ").replace("_", " ").title()
     provider_name = args.provider_name or (default_provider_name if args.yes else ask("Provider display name", default_provider_name))
 
     entries = {}
-    used_keys = set()
+    existing_models = (
+        existing_provider.get("models", {})
+        if isinstance(existing_provider, dict)
+        and isinstance(existing_provider.get("models", {}), dict)
+        else {}
+    )
+    existing_key_by_id = {}
+    for key, existing in existing_models.items():
+        if isinstance(existing, dict):
+            model_id = existing.get("modelID")
+            if isinstance(model_id, str):
+                existing_key_by_id.setdefault(model_id, key)
+    # Reserve every existing key. Reuse a key only for the exact model ID it
+    # already represents; never let a colliding slug overwrite another model.
+    used_keys = set(existing_models)
     for model in chosen:
-        key, entry = configure_model(model, auto=args.yes, args=args, used_keys=used_keys)
+        preferred_key = existing_key_by_id.get(model["id"])
+        if preferred_key:
+            used_keys.discard(preferred_key)
+        key, entry = configure_model(
+            model, auto=args.yes, args=args, used_keys=used_keys,
+            preferred_key=preferred_key,
+        )
         entries[key] = entry
 
     if args.test:
@@ -470,6 +495,8 @@ def _main(args: argparse.Namespace) -> int:
 
     try:
         provider = upsert_provider(config, provider_id, name=provider_name, base_url=url)
+        if args.provider_name:
+            provider["name"] = args.provider_name
         if api_key_env and not credential_reused:
             provider["settings"]["apiKey"] = "{env:" + api_key_env + "}"
         elif api_key and not args.yes and not credential_reused:

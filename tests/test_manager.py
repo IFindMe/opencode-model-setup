@@ -89,6 +89,25 @@ class CatalogManagerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(installed["capabilities"]["tools"])
 
 
+class TuiWorkflowRegressionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_invalid_provider_entry_renders_without_crashing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = f"{directory}/opencode.json"
+            save_config(config_path, {"providers": {"broken": "not-an-object"}}, backup=False)
+            app = ProviderModelManager(config_path)
+            async with app.run_test() as pilot:
+                await pilot.pause()
+                providers = app.query_one("#providers")
+                self.assertEqual(providers.row_count, 1)
+                self.assertEqual(app.provider_id, "broken")
+
+    def test_documented_keyboard_actions_are_bound(self):
+        bindings = {binding[0] for binding in ProviderModelManager.BINDINGS}
+        self.assertIn("ctrl+d", bindings)
+        self.assertIn("shift+x", bindings)
+        self.assertIn("a", bindings)
+
+
 class TuiSmokeTests(unittest.IsolatedAsyncioTestCase):
     async def test_tui_mounts_and_loads_provider_model_tables(self):
         with tempfile.TemporaryDirectory() as directory:
