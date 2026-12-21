@@ -47,6 +47,16 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             resolve_select_arg("4", self.models, self.order)
 
+    def test_output_limit_cannot_exceed_context_window(self):
+        args = argparse.Namespace(
+            context=8192, output=16384, tools=False, reasoning_field=None,
+            max_tokens_field="auto",
+        )
+        with self.assertRaisesRegex(ValueError, "cannot exceed"):
+            configure_model(
+                {"id": "org/model"}, auto=True, args=args, used_keys=set()
+            )
+
     def test_existing_model_key_is_reused_without_claiming_colliding_key(self):
         args = argparse.Namespace(
             context=None, output=None, tools=None, reasoning_field=None,
