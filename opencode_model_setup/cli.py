@@ -294,9 +294,9 @@ def _positive_int(value: str) -> int:
 
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="opencode-model-setup",
+        prog="opencode-model-setup-add",
         description="Discover OpenAI-compatible models and configure an OpenCode provider.",
-        epilog="Example: opencode-model-setup --url http://gpu-box:8000/v1 --select all --yes",
+        epilog="Example: opencode-model-setup-add --url http://gpu-box:8000/v1 --select all --yes",
     )
     parser.add_argument("--url", help=f"Server base URL (default: {DEFAULT_URL})")
     key_group = parser.add_mutually_exclusive_group()
@@ -331,24 +331,39 @@ def parse_args(argv=None) -> argparse.Namespace:
     return args
 
 
-def _read_api_key(args: argparse.Namespace) -> tuple[str, str | None]:
-    """Return (secret, env-var-name); prompt only in interactive mode."""
+def _read_api_key(args: argparse.Namespace, existing_provider: dict | None = None) -> tuple[str, str | None, bool]:
+    """Return (secret, env-var-name, reused); reuse configured credentials by default."""
     if args.api_key_env:
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.api_key_env):
             raise ServerError("--api-key-env must be a valid environment-variable name.")
         secret = os.environ.get(args.api_key_env, "")
         if not secret:
             raise ServerError(f"Environment variable {args.api_key_env} is not set or is empty.")
-        return secret, args.api_key_env
+        return secret, args.api_key_env, False
     if args.api_key:
-        return args.api_key, None
+        return args.api_key, None, False
+    settings = existing_provider.get("settings", {}) if isinstance(existing_provider, dict) else {}
+    configured = settings.get("apiKey") if isinstance(settings, dict) else None
+    if isinstance(configured, str) and configured.startswith("{env:") and configured.endswith("}"):
+        env_name = configured[5:-1]
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", env_name):
+            raise ServerError("Existing provider has an invalid API-key environment reference.")
+        secret = os.environ.get(env_name, "")
+        if not secret:
+            raise ServerError(
+                f"Existing credential uses {env_name}, but that variable is unset or empty. "
+                "Export it before running model discovery, or pass --api-key-env."
+            )
+        return secret, env_name, True
+    if isinstance(configured, str) and configured:
+        return configured, None, True
     if args.yes:
-        return "", None
+        return "", None, False
     try:
         secret = getpass.getpass("API key (hidden input; leave empty if none): ").strip()
     except (EOFError, KeyboardInterrupt) as exc:
         raise PromptAborted from exc
-    return secret, None
+    return secret, None, False
 
 
 def _provider_id(value: str) -> bool:
@@ -375,10 +390,18 @@ def _redact_inline_api_keys(config: dict) -> dict:
 
 def _main(args: argparse.Namespace) -> int:
     print(bold("=== OpenCode model setup ===") + "\n")
+    config_path = os.path.expanduser(args.config)
+    try:
+        config = load_config(config_path)
+    except ConfigError as exc:
+        print(f"\n{red('ERROR')}: {exc}")
+        return 1
+    providers = config.get("providers", {})
+    existing_provider = providers.get(args.provider) if args.provider and isinstance(providers, dict) else None
     raw_url = args.url or (DEFAULT_URL if args.yes else ask("Server URL", DEFAULT_URL))
     try:
         url = normalize_url(raw_url)
-        api_key, api_key_env = _read_api_key(args)
+        api_key, api_key_env, credential_reused = _read_api_key(args, existing_provider)
         print(f"\nEndpoint: {cyan(url + '/models')}")
         models = fetch_models(url, api_key, timeout=args.timeout)
     except PromptAborted:
@@ -445,13 +468,11 @@ def _main(args: argparse.Namespace) -> int:
             print(yellow("\nNo verified models remain — nothing was written."))
             return 1
 
-    config_path = os.path.expanduser(args.config)
     try:
-        config = load_config(config_path)
         provider = upsert_provider(config, provider_id, name=provider_name, base_url=url)
-        if api_key_env:
+        if api_key_env and not credential_reused:
             provider["settings"]["apiKey"] = "{env:" + api_key_env + "}"
-        elif api_key and not args.yes:
+        elif api_key and not args.yes and not credential_reused:
             use_env = ask_yn("Store API key as an environment-variable reference?", True)
             if use_env:
                 env_name = ask("Environment variable name",

@@ -2,17 +2,16 @@
 
 # opencode-model-setup
 
-**Connect OpenCode to your local LLM server in one command.**
+**Manage OpenCode providers and models, and connect compatible LLM servers.**
 
-Discover models exposed by an OpenAI-compatible API, choose what to use, test it,
-and safely add the provider to your OpenCode configuration.
+Manage existing providers and models directly, then discover and add models from compatible servers.
 
 [![CI](https://github.com/IFindMe/opencode-model-setup/actions/workflows/ci.yml/badge.svg)](https://github.com/IFindMe/opencode-model-setup/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen)](#)
+[![TUI](https://img.shields.io/badge/interface-terminal%20TUI-6A5ACD)](#interactive-tui)
 
-[Quick start](#quick-start) · [Features](#what-it-does) · [CLI reference](#cli-reference) · [Troubleshooting](#troubleshooting)
+[Quick start](#quick-start) · [Install](#install) · [Features](#what-it-does) · [CLI reference](#cli-reference) · [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -28,47 +27,63 @@ OpenCode supports custom OpenAI-compatible providers, but connecting a local inf
 server means discovering its exact model IDs, creating provider configuration, and
 getting context limits and compatibility settings right.
 
-**opencode-model-setup automates that setup.** Point it at your server, select the
-models it advertises, and let it merge the provider into your existing OpenCode config.
+**opencode-model-setup manages that configuration over its full lifecycle.** Inspect, edit,
+rename, set defaults, and remove providers or models offline. Discover models only when needed.
 
 ## Quick start
 
-Requires Python 3.10+ and an OpenAI-compatible server exposing `/v1/models`.
-The optional `--test` check also uses `/v1/chat/completions`.
+Requires Python 3.10+. Provider/model management works offline; server discovery requires
+an OpenAI-compatible `/v1/models` endpoint. The optional `--test` check also uses
+`/v1/chat/completions`.
 
-### Run without installing
+### Install
+
+The installer creates an isolated virtual environment under
+`~/.local/share/opencode-model-setup` and adds command links to `~/.local/bin`.
+It does not require `pipx`, `sudo`, or changes to system Python.
+
+Review the installer before running it:
+
+```bash
+curl -fsSLo /tmp/opencode-model-setup-install.sh https://raw.githubusercontent.com/IFindMe/opencode-model-setup/main/install.sh
+less /tmp/opencode-model-setup-install.sh
+bash /tmp/opencode-model-setup-install.sh
+```
+
+To install the current feature branch before it is merged:
+
+```bash
+bash /tmp/opencode-model-setup-install.sh --branch feature/provider-model-manager
+```
+
+To update, download the latest installer again and run it. To uninstall:
+
+```bash
+bash /tmp/opencode-model-setup-install.sh --uninstall
+```
+
+If `~/.local/bin` is not already in your `PATH`, add it to your shell profile:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+### Run from a source checkout
 
 ```bash
 git clone https://github.com/IFindMe/opencode-model-setup.git
 cd opencode-model-setup
-python3 -m opencode_model_setup --url http://127.0.0.1:8000/v1
+bash install.sh
 ```
 
-### Install as a command
-
-With [pipx](https://pipx.pypa.io/):
-
-```bash
-pipx install git+https://github.com/IFindMe/opencode-model-setup.git
-opencode-model-setup --url http://127.0.0.1:8000/v1
-```
-
-Or install inside a virtual environment:
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install .
-```
-
-The CLI lists loaded models first, then unloaded/unknown models. Select one or more
-models and follow the prompts. The default OpenCode config path is
-`~/.config/opencode/opencode.jsonc`.
+The manager opens a full-screen, keyboard-driven terminal UI and reads your existing configuration. Its default
+path is `~/.config/opencode/opencode.jsonc`. Use the provider and model tables to navigate,
+inspect, edit, set defaults, remove entries, or launch model discovery.
 
 ### Non-interactive setup
 
 ```bash
-opencode-model-setup \
+opencode-model-setup-add \
   --url http://gpu-box:8000/v1 \
   --provider local-gpu \
   --select all \
@@ -81,11 +96,12 @@ pass `--tools`, context length is taken from server metadata when available (oth
 OpenCode's compatibility auto-detection is left enabled. Use `--dry-run` to preview the result before writing.
 
 For authenticated servers, use an environment variable rather than putting the key in
-command history:
+command history. Existing provider credentials are reused during model discovery, so they
+are not requested again:
 
 ```bash
 export LOCAL_LLM_API_KEY='your-token'
-opencode-model-setup \
+opencode-model-setup-add \
   --url https://gpu-box:8000/v1 \
   --api-key-env LOCAL_LLM_API_KEY \
   --provider local-gpu \
@@ -96,8 +112,44 @@ opencode-model-setup \
 The generated OpenCode config stores `{env:LOCAL_LLM_API_KEY}`, not the token itself.
 Export the variable in the environment used to launch OpenCode as well.
 
+## Interactive TUI
+
+Run `opencode-model-setup` to open the full-screen Textual interface. It operates directly on the existing
+`providers` and `models` objects; it does not write private tags or ownership fields.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Navigate provider and model tables |
+| `e` | Edit selected provider |
+| `m` | Edit selected model |
+| `d` | Set selected model as the default |
+| `Ctrl+d` | Clear the default model |
+| `x` | Remove the selected model (with confirmation) |
+| `Shift+x` | Remove the selected provider and all its models (with confirmation) |
+| `a` | Discover/add models from a compatible server |
+| `r` | Reload the config from disk |
+| `q` | Quit |
+
+The menu supports:
+
+- List providers, endpoints, credential status, models, and the current default model.
+- Edit provider display name, base URL, and credentials (keep, replace with a hidden key, store an environment-variable reference, or remove).
+- Edit model display name, API model ID, context/output limits, and tool capability.
+- Rename model keys and keep the configured default model reference in sync.
+- Set or clear the default model.
+- Remove a model or provider after explicit confirmation.
+- Discover and add models from a compatible server.
+
+Existing credentials are reused during discovery. Environment-variable references remain
+references; their values are never displayed. Missing referenced variables produce an
+actionable error rather than silently prompting for a different key.
+
+For scripted or non-interactive discovery, use `opencode-model-setup-add`; it retains
+the original setup CLI options documented below.
+
 ## What it does
 
+- **Full-screen terminal UI** — keyboard navigation, provider/model tables, edit dialogs, destructive-action confirmation, and status feedback.
 - **Live model discovery** — reads the server's `/models` endpoint and validates the
   model IDs before offering them for selection.
 - **Loaded-state awareness** — groups models reported as loaded/ready separately from
@@ -113,7 +165,7 @@ Export the variable in the environment used to launch OpenCode as well.
   structure, creates timestamped backups, and uses an atomic replacement.
 - **Secret-conscious handling** — supports hidden key entry and environment-variable
   references. `--dry-run` redacts inline API keys.
-- **Small by design** — Python standard library only at runtime.
+- **Small by design** — Textual provides the terminal UI; configuration parsing and safe writes use the Python standard library.
 
 ## Supported servers
 
@@ -135,6 +187,8 @@ URL advertised by your server; reverse-proxy path prefixes are preserved. Redire
 not followed, so bearer credentials are never forwarded to an unexpected redirect target.
 
 ## CLI reference
+
+The options below belong to `opencode-model-setup-add`; the primary `opencode-model-setup` command opens the interactive manager.
 
 | Option | Description |
 |---|---|
@@ -164,13 +218,13 @@ not followed, so bearer credentials are never forwarded to an unexpected redirec
 List the models served by llama.cpp:
 
 ```bash
-opencode-model-setup --url http://gpu-box:8081/v1 --list
+opencode-model-setup-add --url http://gpu-box:8081/v1 --list
 ```
 
 Configure one exact model ID and inspect the generated config:
 
 ```bash
-opencode-model-setup \
+opencode-model-setup-add \
   --url http://gpu-box:8000/v1 \
   --provider unsloth-local \
   --select 'unsloth/Inkling-2-Mini-GGUF' \
@@ -180,7 +234,7 @@ opencode-model-setup \
 Configure all models and mark tool calling as supported:
 
 ```bash
-opencode-model-setup \
+opencode-model-setup-add \
   --url http://gpu-box:8000/v1 \
   --provider local-gpu \
   --select all \
@@ -191,7 +245,7 @@ opencode-model-setup \
 Use a separate config file:
 
 ```bash
-opencode-model-setup --config ./opencode.json --url http://127.0.0.1:1234/v1
+opencode-model-setup-add --config ./opencode.json --url http://127.0.0.1:1234/v1
 ```
 
 ## How compatibility fields work

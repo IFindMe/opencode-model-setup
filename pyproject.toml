@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opencode-model-setup"
-version = "1.1.0"
-description = "Discover OpenAI-compatible models and safely configure them in OpenCode"
+version = "1.2.0"
+description = "Manage OpenCode providers and models and configure compatible LLM servers"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "IFindMe" }]
 requires-python = ">=3.10"
+dependencies = ["textual>=0.80,<2"]
 keywords = [
   "opencode", "local-llm", "llm", "openai-compatible", "gguf",
   "llama.cpp", "vllm", "lm-studio", "ollama", "model-discovery"
@@ -40,7 +41,8 @@ Issues = "https://github.com/IFindMe/opencode-model-setup/issues"
 Changelog = "https://github.com/IFindMe/opencode-model-setup/blob/main/CHANGELOG.md"
 
 [project.scripts]
-opencode-model-setup = "opencode_model_setup.cli:main"
+opencode-model-setup = "opencode_model_setup.manager:main"
+opencode-model-setup-add = "opencode_model_setup.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["opencode_model_setup*"]
