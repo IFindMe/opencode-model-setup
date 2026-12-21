@@ -1,8 +1,11 @@
+import tempfile
 import unittest
 from unittest.mock import patch
 
+from opencode_model_setup.config import save_config
+
 from opencode_model_setup.cli import _read_api_key, parse_args
-from opencode_model_setup.manager import edit_model, set_default
+from opencode_model_setup.manager import ProviderModelManager, edit_model, set_default
 from opencode_model_setup.server import ServerError
 
 
@@ -55,6 +58,37 @@ class ManagerTests(unittest.TestCase):
         with patch("builtins.input", return_value="1"):
             self.assertTrue(set_default(config))
         self.assertEqual(config["model"], "gpu/qwen")
+
+
+class TuiSmokeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_tui_mounts_and_loads_provider_model_tables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = f"{directory}/opencode.json"
+            save_config(config_path, {
+                "model": "gpu/qwen",
+                "providers": {
+                    "gpu": {
+                        "name": "GPU server",
+                        "settings": {"baseURL": "http://localhost:8000/v1"},
+                        "models": {
+                            "qwen": {
+                                "name": "Qwen",
+                                "modelID": "qwen-model",
+                                "limit": {"context": 32768},
+                            }
+                        },
+                    }
+                },
+            }, backup=False)
+            app = ProviderModelManager(config_path)
+            async with app.run_test() as pilot:
+                await pilot.pause()
+                providers = app.query_one("#providers")
+                models = app.query_one("#models")
+                self.assertEqual(providers.row_count, 1)
+                self.assertEqual(models.row_count, 1)
+                self.assertEqual(app.provider_id, "gpu")
+                self.assertEqual(app.model_key, "qwen")
 
 
 if __name__ == "__main__":
