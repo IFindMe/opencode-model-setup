@@ -368,7 +368,8 @@ class ProviderModelManager(App):
         ("e", "edit_provider", "Edit provider"),
         ("m", "edit_model", "Edit model"),
         ("d", "set_default", "Set default"),
-        ("x", "remove_selected", "Remove"),
+        ("x", "remove_selected", "Remove model"),
+        ("shift+x", "remove_provider", "Remove provider"),
         ("a", "discover", "Discover"),
         ("r", "reload", "Reload"),
     ]
@@ -397,7 +398,8 @@ class ProviderModelManager(App):
             yield Button("Edit model [m]", id="edit-model")
             yield Button("Set default [d]", id="default", variant="success")
             yield Button("Discover/add [a]", id="discover", variant="primary")
-            yield Button("Remove [x]", id="remove", variant="error")
+            yield Button("Remove model [x]", id="remove", variant="error")
+            yield Button("Remove provider [X]", id="remove-provider", variant="error")
             yield Button("Reload [r]", id="reload")
         yield Static("Ready", id="status")
         yield Footer()
@@ -532,6 +534,7 @@ class ProviderModelManager(App):
             "default": self.action_set_default,
             "discover": self.action_discover,
             "remove": self.action_remove,
+            "remove-provider": self.action_remove_provider,
             "reload": self.reload_config,
         }
         action = actions.get(event.button.id)
@@ -554,6 +557,7 @@ class ProviderModelManager(App):
                 ("url", "Base URL", str(settings.get("baseURL", "")), False),
                 ("credential", "New API key (leave blank to keep)", "", True),
                 ("env", "Environment variable name (optional; takes precedence)", "", False),
+                ("remove_key", "Type REMOVE to delete the stored credential", "", False),
             ],
         ), self.finish_provider_edit)
 
@@ -567,6 +571,8 @@ class ProviderModelManager(App):
             settings["baseURL"] = values["url"].strip()
         env_name = values["env"].strip()
         secret = values["credential"]
+        if values["remove_key"].strip() == "REMOVE":
+            settings.pop("apiKey", None)
         if env_name:
             if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", env_name):
                 self.notify_status("Invalid environment variable name.", "error")
@@ -615,26 +621,30 @@ class ProviderModelManager(App):
             self.notify_status("That model key already exists.", "error")
             return
         model = models[old_key]
-        model["name"] = values["name"].strip() or old_key
-        model["modelID"] = values["model_id"].strip() or old_key
-        limit = model.setdefault("limit", {})
-        caps = model.setdefault("capabilities", {})
+        limit = model.get("limit", {})
+        caps = model.get("capabilities", {})
         if not isinstance(limit, dict) or not isinstance(caps, dict):
             self.notify_status("Model limit/capabilities must be objects.", "error")
             return
+        parsed_limits = {}
         for field in ("context", "output"):
             raw = values[field].strip()
             if raw:
                 if not raw.isdigit() or int(raw) <= 0:
                     self.notify_status(f"{field} must be a positive integer.", "error")
                     return
-                limit[field] = int(raw)
+                parsed_limits[field] = int(raw)
         tools = values["tools"].strip().lower()
-        if tools in ("true", "false"):
-            caps["tools"] = tools == "true"
-        elif tools:
+        if tools not in ("", "true", "false"):
             self.notify_status("Tool calling must be true, false, or blank.", "error")
             return
+
+        model["name"] = values["name"].strip() or old_key
+        model["modelID"] = values["model_id"].strip() or old_key
+        if parsed_limits:
+            model.setdefault("limit", {}).update(parsed_limits)
+        if tools:
+            model.setdefault("capabilities", {})["tools"] = tools == "true"
         if new_key != old_key:
             rebuilt = {
                 new_key if key == old_key else key: value
@@ -682,6 +692,26 @@ class ProviderModelManager(App):
                 self.config.pop("model", None)
         self.model_key = None
         self.provider_id = next(iter(providers), None)
+        self.save_changes()
+
+    def action_remove_provider(self) -> None:
+        if not self.provider_id:
+            self.notify_status("Select a provider first.", "warning")
+            return
+        self.push_screen(
+            ConfirmDialog(f"Remove provider '{self.provider_id}' and all its models?"),
+            self.finish_remove_provider,
+        )
+
+    def finish_remove_provider(self, confirmed: bool) -> None:
+        if not confirmed or not self.provider_id:
+            return
+        provider_id = self.provider_id
+        del _providers(self.config)[provider_id]
+        if isinstance(self.config.get("model"), str) and self.config["model"].startswith(provider_id + "/"):
+            self.config.pop("model", None)
+        self.provider_id = next(iter(_providers(self.config)), None)
+        self.model_key = None
         self.save_changes()
 
     def action_discover(self) -> None:
