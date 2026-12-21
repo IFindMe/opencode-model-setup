@@ -6,6 +6,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf -- "$TMP"' EXIT
 
 REAL_PYTHON3="$(command -v python3)"
+export REAL_PYTHON3
 mkdir -p "$TMP/fake-bin" "$TMP/home"
 cat > "$TMP/fake-bin/python3" <<'WRAPPER'
 #!/usr/bin/env bash
