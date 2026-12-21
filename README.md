@@ -11,7 +11,7 @@ Manage existing providers and models directly, then discover and add models from
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen)](#)
 
-[Quick start](#quick-start) · [Features](#what-it-does) · [CLI reference](#cli-reference) · [Troubleshooting](#troubleshooting)
+[Quick start](#quick-start) · [Install](#install) · [Features](#what-it-does) · [CLI reference](#cli-reference) · [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -36,29 +36,44 @@ Requires Python 3.10+. Provider/model management works offline; server discovery
 an OpenAI-compatible `/v1/models` endpoint. The optional `--test` check also uses
 `/v1/chat/completions`.
 
-### Run without installing
+### Install
+
+The installer creates an isolated virtual environment under
+`~/.local/share/opencode-model-setup` and adds command links to `~/.local/bin`.
+It does not require `pipx`, `sudo`, or changes to system Python.
+
+Review the installer before running it:
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/IFindMe/opencode-model-setup/main/install.sh
+less install.sh
+bash install.sh
+```
+
+To install the current feature branch before it is merged:
+
+```bash
+bash install.sh --branch feature/provider-model-manager
+```
+
+To update, download the latest installer again and run it. To uninstall:
+
+```bash
+bash install.sh --uninstall
+```
+
+If `~/.local/bin` is not already in your `PATH`, add it to your shell profile:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+### Run from a source checkout
 
 ```bash
 git clone https://github.com/IFindMe/opencode-model-setup.git
 cd opencode-model-setup
-python3 -m opencode_model_setup
-```
-
-### Install as a command
-
-With [pipx](https://pipx.pypa.io/):
-
-```bash
-pipx install git+https://github.com/IFindMe/opencode-model-setup.git
-opencode-model-setup
-```
-
-Or install inside a virtual environment:
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install .
+bash install.sh
 ```
 
 The manager opens an interactive menu and reads your existing configuration. Its default
