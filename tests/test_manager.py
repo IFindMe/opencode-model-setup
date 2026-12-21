@@ -95,8 +95,8 @@ class TuiWorkflowRegressionTests(unittest.IsolatedAsyncioTestCase):
             config_path = f"{directory}/opencode.json"
             save_config(config_path, {"providers": {"broken": "not-an-object"}}, backup=False)
             app = ProviderModelManager(config_path)
-            async with app.run_test():
-                await app.pause()
+            async with app.run_test() as pilot:
+                await pilot.pause()
                 providers = app.query_one("#providers")
                 self.assertEqual(providers.row_count, 1)
                 self.assertEqual(app.provider_id, "broken")
