@@ -480,7 +480,7 @@ class ProviderModelManager(App):
             table.move_cursor(row=0)
         self.update_details()
 
-    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+    def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.data_table.id == "providers":
             self.provider_id = str(event.row_key.value)
             self.populate_models()
@@ -701,20 +701,8 @@ class ProviderModelManager(App):
     def action_reload(self) -> None:
         self.reload_config()
 
-    def action_edit_provider(self) -> None:
-        self.action_edit_provider()
-
-    def action_edit_model(self) -> None:
-        self.action_edit_model()
-
-    def action_set_default(self) -> None:
-        self.action_set_default()
-
     def action_remove_selected(self) -> None:
         self.action_remove()
-
-    def action_discover(self) -> None:
-        self.action_discover()
 
 
 def run_manager(config_path: str, backup: bool = True) -> int:
