@@ -127,6 +127,8 @@ Run `opencode-model-setup` to open the full-screen Textual interface. It operate
 | `x` | Remove the selected model (with confirmation) |
 | `Shift+x` | Remove the selected provider and all its models (with confirmation) |
 | `a` | Discover/add models from a compatible server |
+| `f` | Refresh the selected provider's live model catalog |
+| `i` | Install the selected pending catalog model |
 | `r` | Reload the config from disk |
 | `q` | Quit |
 
@@ -139,6 +141,19 @@ The menu supports:
 - Set or clear the default model.
 - Remove a model or provider after explicit confirmation.
 - Discover and add models from a compatible server.
+- Refresh a provider's live `/models` catalog inside the TUI. Models already present in
+  OpenCode are marked **Installed**; advertised models not configured locally are shown
+  as **Pending**.
+- Install a selected pending model directly from the catalog. Context metadata is used
+  when advertised; otherwise conservative defaults are applied (32,768 context and up
+  to 8,192 output tokens). Tool calling defaults to disabled and can be edited afterward.
+- Remove an installed model from OpenCode configuration without affecting the server's
+  model files or runtime.
+
+The catalog is fetched on demand and is held in memory for the current TUI session.
+Refreshing does not install, remove, or overwrite configured models. Catalog refresh
+requires an OpenAI-compatible `/v1/models` endpoint; providers without that endpoint
+can still be managed manually.
 
 Existing credentials are reused during discovery. Environment-variable references remain
 references; their values are never displayed. Missing referenced variables produce an
