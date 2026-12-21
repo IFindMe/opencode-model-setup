@@ -439,6 +439,7 @@ def _main(args: argparse.Namespace) -> int:
     if not _provider_id(provider_id):
         print(red("Provider id must start with a letter or number and contain only letters, numbers, '.', '_' or '-'."))
         return 2
+    existing_provider = providers.get(provider_id) if isinstance(providers, dict) else None
     default_provider_name = provider_id.replace("-", " ").replace("_", " ").title()
     provider_name = args.provider_name or (default_provider_name if args.yes else ask("Provider display name", default_provider_name))
 
