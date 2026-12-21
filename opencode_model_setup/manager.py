@@ -9,8 +9,6 @@ import argparse
 import getpass
 import os
 import re
-from copy import deepcopy
-
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
@@ -566,17 +564,17 @@ class ProviderModelManager(App):
             return
         provider = _providers(self.config)[self.provider_id]
         settings = _provider_settings(provider)
+        env_name = values["env"].strip()
+        if env_name and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", env_name):
+            self.notify_status("Invalid environment variable name.", "error")
+            return
         provider["name"] = values["name"].strip() or self.provider_id
         if values["url"].strip():
             settings["baseURL"] = values["url"].strip()
-        env_name = values["env"].strip()
         secret = values["credential"]
         if values["remove_key"].strip() == "REMOVE":
             settings.pop("apiKey", None)
         if env_name:
-            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", env_name):
-                self.notify_status("Invalid environment variable name.", "error")
-                return
             settings["apiKey"] = "{env:" + env_name + "}"
         elif secret:
             settings["apiKey"] = secret
