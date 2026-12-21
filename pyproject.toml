@@ -40,7 +40,8 @@ Issues = "https://github.com/IFindMe/opencode-model-setup/issues"
 Changelog = "https://github.com/IFindMe/opencode-model-setup/blob/main/CHANGELOG.md"
 
 [project.scripts]
-opencode-model-setup = "opencode_model_setup.manager:main"\nopencode-model-setup-add = "opencode_model_setup.cli:main"
+opencode-model-setup = "opencode_model_setup.manager:main"
+opencode-model-setup-add = "opencode_model_setup.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["opencode_model_setup*"]
