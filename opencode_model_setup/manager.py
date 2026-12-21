@@ -351,16 +351,16 @@ class ProviderModelManager(App):
     SUB_TITLE = "Manage providers, models and defaults"
     CSS = """
     Screen { layout: vertical; }
-    #summary { height: 3; padding: 1 2; background: $panel; }
+    #summary { height: 2; padding: 0 2; background: $panel; content-align: left middle; }
     #workspace { height: 1fr; }
-    #provider-pane { width: 1fr; min-width: 32; border: round $primary; margin: 0 1 1 1; }
-    #model-pane { width: 2fr; min-width: 48; border: round $primary; margin: 0 1 1 0; }
+    #provider-pane { width: 1fr; min-width: 26; border: round $primary; margin: 0 1 1 1; }
+    #model-pane { width: 2fr; min-width: 36; border: round $primary; margin: 0 1 1 0; }
     .pane-title { height: 1; text-style: bold; padding-left: 1; background: $boost; }
     DataTable { height: 1fr; }
-    #details { height: 7; padding: 1; border-top: solid $primary; }
-    #actions { height: auto; min-height: 3; padding: 0 1; }
-    #actions Button { margin: 0 1 1 0; }
-    #status { height: 2; padding: 0 2; color: $text-muted; }
+    #details { height: 4; min-height: 4; padding: 0 1; border-top: solid $primary; }
+    #actions { height: 3; min-height: 3; padding: 0 1; align-horizontal: left; }
+    #actions Button { margin: 0 1 0 0; min-width: 12; }
+    #status { height: 1; padding: 0 2; color: $text-muted; }
     """
 
     BINDINGS = [
@@ -369,11 +369,11 @@ class ProviderModelManager(App):
         ("m", "edit_model", "Edit model"),
         ("d", "set_default", "Set default"),
         ("ctrl+d", "clear_default", "Clear default"),
-        ("x", "remove_selected", "Remove model"),
+        ("x", "remove_selected", "Remove"),
         ("shift+x", "remove_provider", "Remove provider"),
         ("a", "discover", "Discover"),
-        ("f", "refresh_catalog", "Refresh catalog"),
-        ("i", "install_catalog_model", "Install model"),
+        ("f", "refresh_catalog", "Refresh"),
+        ("i", "install_catalog_model", "Install"),
         ("r", "reload", "Reload"),
     ]
 
@@ -399,24 +399,22 @@ class ProviderModelManager(App):
                 yield DataTable(id="models", cursor_type="row", zebra_stripes=True)
                 yield Static("Select a provider and model to inspect details.", id="details")
         with Horizontal(id="actions"):
-            yield Button("Edit provider [e]", id="edit-provider")
-            yield Button("Edit model [m]", id="edit-model")
-            yield Button("Set default [d]", id="default", variant="success")
-            yield Button("Clear default [Ctrl+D]", id="clear-default")
-            yield Button("Refresh catalog [f]", id="refresh-catalog")
-            yield Button("Install pending [i]", id="install-catalog", variant="primary")
-            yield Button("Discover/add [a]", id="discover")
-            yield Button("Remove model [x]", id="remove", variant="error")
-            yield Button("Remove provider [X]", id="remove-provider", variant="error")
-            yield Button("Reload [r]", id="reload")
+            yield Button("Edit provider", id="edit-provider")
+            yield Button("Edit model", id="edit-model")
+            yield Button("Set default", id="default", variant="success")
+            yield Button("Refresh", id="refresh-catalog")
+            yield Button("Install model", id="install-catalog", variant="primary")
+            yield Button("Discover", id="discover")
+            yield Button("Remove model", id="remove", variant="error")
+            yield Button("Remove provider", id="remove-provider", variant="error")
         yield Static("Ready", id="status")
         yield Footer()
 
     def on_mount(self) -> None:
         providers = self.query_one("#providers", DataTable)
-        providers.add_columns("Provider ID", "Name", "Endpoint")
+        providers.add_columns("Provider", "Endpoint")
         models = self.query_one("#models", DataTable)
-        models.add_columns("Model key / API ID", "Display name", "API model ID", "Context", "Status")
+        models.add_columns("Model", "Context", "Status")
         self.reload_config()
 
     def notify_status(self, message: str, severity: str = "information") -> None:
@@ -443,9 +441,9 @@ class ProviderModelManager(App):
                 continue
             settings = provider.get("settings", {})
             settings = settings if isinstance(settings, dict) else {}
+            provider_name = str(provider.get("name", provider_id))
             provider_table.add_row(
-                provider_id,
-                str(provider.get("name", provider_id)),
+                f"{provider_name} ({provider_id})",
                 str(settings.get("baseURL", "")),
                 key=provider_id,
             )
@@ -458,9 +456,9 @@ class ProviderModelManager(App):
             self.model_key = None
         default = self.config.get("model", "(not set)")
         self.query_one("#summary", Static).update(
-            f"Config: {self.config_path}    Default model: {default}    "
-            f"Providers: {len(providers)}"
+            f"Providers  {len(providers)}    ·    Default  {default}"
         )
+        self.update_action_bar()
 
     def populate_models(self) -> None:
         table = self.query_one("#models", DataTable)
@@ -476,13 +474,13 @@ class ProviderModelManager(App):
         installed_by_id = {}
         for key, model in models.items():
             if not isinstance(model, dict):
-                table.add_row(key, "[invalid]", "", "", "Installed", key="installed:" + key)
+                table.add_row(key, "—", "Installed", key="installed:" + key)
                 continue
             model_id = str(model.get("modelID", key))
             installed_by_id[model_id] = key
             limit = model.get("limit", {})
             context = limit.get("context", "") if isinstance(limit, dict) else ""
-            table.add_row(key, str(model.get("name", key)), model_id, str(context),
+            table.add_row(str(model.get("name", key)), str(context or "—"),
                           "Installed", key="installed:" + key)
             if self.model_key is None and self.catalog_model_id is None:
                 self.model_key = key
@@ -492,13 +490,14 @@ class ProviderModelManager(App):
                 continue
             context = detect_context(item) or ""
             display_name = str(item.get("name") or item.get("display_name") or model_id)
-            table.add_row(model_id, display_name, model_id, str(context),
+            table.add_row(display_name, str(context or "—"),
                           "Pending", key="pending:" + model_id)
             if self.model_key is None and self.catalog_model_id is None:
                 self.catalog_model_id = model_id
         if table.row_count:
             table.move_cursor(row=0)
         self.update_details()
+        self.update_action_bar()
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.data_table.id == "providers":
@@ -517,6 +516,25 @@ class ProviderModelManager(App):
                 self.model_key = None
                 self.catalog_model_id = row_key.removeprefix("pending:")
             self.update_details()
+            self.update_action_bar()
+
+    def update_action_bar(self) -> None:
+        """Show only actions that make sense for the current selection."""
+        selected_provider = bool(self.provider_id)
+        installed = bool(self.model_key)
+        pending = bool(self.catalog_model_id)
+        visibility = {
+            "edit-provider": selected_provider,
+            "edit-model": installed,
+            "default": installed and self.config.get("model") != f"{self.provider_id}/{self.model_key}",
+            "refresh-catalog": selected_provider,
+            "install-catalog": pending,
+            "discover": not selected_provider,
+            "remove": installed,
+            "remove-provider": selected_provider,
+        }
+        for button_id, visible in visibility.items():
+            self.query_one(f"#{button_id}", Button).display = visible
 
     def update_details(self) -> None:
         details = self.query_one("#details", Static)
@@ -532,13 +550,12 @@ class ProviderModelManager(App):
                 item = next((entry for entry in self.catalog_models
                              if entry["id"] == self.catalog_model_id), {})
                 details.update(
-                    f"Provider: {self.provider_id}    Model: {self.catalog_model_id}    [PENDING]\n"
-                    f"Name: {item.get('name') or item.get('display_name') or self.catalog_model_id}\n"
-                    f"Context: {detect_context(item) or 'unknown'}    "
-                    f"Server status: {model_status(item)}"
+                    f"{self.provider_id}  /  {self.catalog_model_id}  ·  PENDING\n"
+                    f"Context: {detect_context(item) or 'unknown'}  ·  "
+                    f"Server: {model_status(item)}"
                 )
             else:
-                details.update(f"Provider: {self.provider_id}\nNo models configured. Refresh the provider catalog.")
+                details.update(f"{self.provider_id}  ·  No configured models. Refresh the catalog to discover available models.")
             return
         model = _models(provider).get(self.model_key, {})
         if not isinstance(model, dict):
@@ -548,11 +565,12 @@ class ProviderModelManager(App):
         limit = limit if isinstance(limit, dict) else {}
         default = self.config.get("model") == f"{self.provider_id}/{self.model_key}"
         details.update(
-            f"Provider: {self.provider_id}    Model: {self.model_key}"
-            f"    {'[DEFAULT]' if default else ''}\n"
-            f"Name: {model.get('name', self.model_key)}    API ID: {model.get('modelID', self.model_key)}\n"
-            f"Context: {limit.get('context', '—')}    Output: {limit.get('output', '—')}"
+            f"{self.provider_id}  /  {self.model_key}"
+            f"  {'· DEFAULT' if default else ''}\n"
+            f"API ID: {model.get('modelID', self.model_key)}  ·  "
+            f"Context: {limit.get('context', '—')}  ·  Output: {limit.get('output', '—')}"
         )
+        self.update_action_bar()
 
     def save_changes(self) -> None:
         try:
