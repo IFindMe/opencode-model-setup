@@ -123,7 +123,8 @@ Run `opencode-model-setup` to open the full-screen Textual interface. It operate
 | `e` | Edit selected provider |
 | `m` | Edit selected model |
 | `d` | Set selected model as the default |
-| `x` | Remove selected model, or provider when no model is selected |
+| `x` | Remove the selected model (with confirmation) |
+| `Shift+x` | Remove the selected provider and all its models (with confirmation) |
 | `a` | Discover/add models from a compatible server |
 | `r` | Reload the config from disk |
 | `q` | Quit |
@@ -131,7 +132,7 @@ Run `opencode-model-setup` to open the full-screen Textual interface. It operate
 The menu supports:
 
 - List providers, endpoints, credential status, models, and the current default model.
-- Edit provider display name, base URL, and credentials (keep, replace, or remove).
+- Edit provider display name, base URL, and credentials (keep, replace with a hidden key, store an environment-variable reference, or remove).
 - Edit model display name, API model ID, context/output limits, and tool capability.
 - Rename model keys and keep the configured default model reference in sync.
 - Set or clear the default model.
