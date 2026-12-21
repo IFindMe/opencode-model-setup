@@ -90,6 +90,39 @@ class CatalogManagerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class TuiWorkflowRegressionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_invalid_models_field_is_rendered_without_crashing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = f"{directory}/opencode.json"
+            save_config(config_path, {"providers": {"broken": {"models": []}}}, backup=False)
+            app = ProviderModelManager(config_path)
+            async with app.run_test() as pilot:
+                await pilot.pause()
+                models = app.query_one("#models")
+                self.assertEqual(models.row_count, 1)
+                self.assertIn("not an object", str(app.query_one("#details").render()))
+                self.assertFalse(app.query_one("#edit-model").display)
+
+    async def test_catalog_refresh_runs_in_worker_and_updates_ui(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = f"{directory}/opencode.json"
+            save_config(config_path, {
+                "providers": {"gpu": {
+                    "settings": {"baseURL": "http://localhost:8000/v1"},
+                    "models": {},
+                }}
+            }, backup=False)
+            app = ProviderModelManager(config_path)
+            with patch("opencode_model_setup.manager.fetch_models", return_value=[
+                {"id": "org/model", "context_length": 32768}
+            ]):
+                async with app.run_test() as pilot:
+                    app.action_refresh_catalog()
+                    self.assertTrue(app._catalog_refreshing)
+                    await pilot.pause(0.2)
+                    self.assertFalse(app._catalog_refreshing)
+                    self.assertEqual(len(app.catalog_models), 1)
+                    self.assertEqual(app.catalog_model_id, "org/model")
+
     async def test_invalid_provider_entry_renders_without_crashing(self):
         with tempfile.TemporaryDirectory() as directory:
             config_path = f"{directory}/opencode.json"
