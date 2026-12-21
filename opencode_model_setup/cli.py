@@ -221,9 +221,13 @@ def resolve_select_arg(spec: str, models: list[dict], order: list[int]) -> list[
 
 
 def configure_model(model: dict, auto: bool, args: argparse.Namespace,
-                    used_keys: set[str]) -> tuple[str, dict]:
+                    used_keys: set[str], preferred_key: str | None = None) -> tuple[str, dict]:
     model_id = model["id"]
-    default_key = _unique_model_key(model_id, used_keys)
+    if preferred_key:
+        default_key = preferred_key
+        used_keys.add(default_key)
+    else:
+        default_key = _unique_model_key(model_id, used_keys)
     print(bold(f"\n--- Model: {model_id} ---"))
 
     if auto:
@@ -450,19 +454,23 @@ def _main(args: argparse.Namespace) -> int:
         and isinstance(existing_provider.get("models", {}), dict)
         else {}
     )
-    selected_ids = {model["id"] for model in chosen}
-    # Avoid silently replacing an unrelated model that happens to share a slug.
-    # A same-ID model using the generated key remains eligible for an in-place update.
-    used_keys = {
-        key for key, existing in existing_models.items()
-        if not (
-            isinstance(existing, dict)
-            and str(existing.get("modelID", key)) in selected_ids
-            and key == slugify(str(existing.get("modelID", key)))
-        )
-    }
+    existing_key_by_id = {}
+    for key, existing in existing_models.items():
+        if isinstance(existing, dict):
+            model_id = existing.get("modelID")
+            if isinstance(model_id, str):
+                existing_key_by_id.setdefault(model_id, key)
+    # Reserve every existing key. Reuse a key only for the exact model ID it
+    # already represents; never let a colliding slug overwrite another model.
+    used_keys = set(existing_models)
     for model in chosen:
-        key, entry = configure_model(model, auto=args.yes, args=args, used_keys=used_keys)
+        preferred_key = existing_key_by_id.get(model["id"])
+        if preferred_key:
+            used_keys.discard(preferred_key)
+        key, entry = configure_model(
+            model, auto=args.yes, args=args, used_keys=used_keys,
+            preferred_key=preferred_key,
+        )
         entries[key] = entry
 
     if args.test:
