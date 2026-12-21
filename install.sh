@@ -18,6 +18,8 @@ readonly BIN_DIR="$HOME/.local/bin"
 readonly BRANCH_DEFAULT="main"
 
 BRANCH="${OPENCODE_MODEL_SETUP_BRANCH:-$BRANCH_DEFAULT}"
+BRANCH_EXPLICIT=0
+[[ -n "${OPENCODE_MODEL_SETUP_BRANCH:-}" ]] && BRANCH_EXPLICIT=1
 UNINSTALL=0
 
 die() {
@@ -56,6 +58,7 @@ while (($#)); do
         --branch)
             (($# >= 2)) || die "--branch requires a branch name"
             BRANCH="$2"
+            BRANCH_EXPLICIT=1
             shift 2
             ;;
         --uninstall)
@@ -104,7 +107,7 @@ if [[ "${BASH_SOURCE[0]}" != "/dev/stdin" && -f "${BASH_SOURCE[0]}" ]]; then
     SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 fi
 
-if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/pyproject.toml" && -d "$SCRIPT_DIR/opencode_model_setup" ]]; then
+if [[ -n "$SCRIPT_DIR" && "$BRANCH_EXPLICIT" -eq 0 && -f "$SCRIPT_DIR/pyproject.toml" && -d "$SCRIPT_DIR/opencode_model_setup" ]]; then
     SOURCE_DIR="$SCRIPT_DIR"
     info "Installing from local checkout: $SOURCE_DIR"
 else
@@ -134,7 +137,7 @@ if [[ ! -x "$VENV_DIR/bin/python" ]]; then
 fi
 
 info "Installing package"
-"$VENV_DIR/bin/python" -m pip install --disable-pip-version-check --no-deps --upgrade "$SOURCE_DIR"
+"$VENV_DIR/bin/python" -m pip install --disable-pip-version-check --no-deps --force-reinstall "$SOURCE_DIR"
 
 info "Creating command links"
 for command_name in "${COMMANDS[@]}"; do
