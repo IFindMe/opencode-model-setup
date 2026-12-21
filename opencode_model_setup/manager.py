@@ -673,13 +673,10 @@ class ProviderModelManager(App):
         self.save_changes()
 
     def action_remove(self) -> None:
-        if not self.provider_id:
-            self.notify_status("Select a provider first.", "warning")
+        if not self.provider_id or not self.model_key:
+            self.notify_status("Select a model first; use Shift+x to remove a provider.", "warning")
             return
-        if self.model_key:
-            message = f"Remove model '{self.provider_id}/{self.model_key}'?"
-        else:
-            message = f"Remove provider '{self.provider_id}' and all its models?"
+        message = f"Remove model '{self.provider_id}/{self.model_key}'?"
         self.push_screen(ConfirmDialog(message), self.finish_remove)
 
     def finish_remove(self, confirmed: bool) -> None:
