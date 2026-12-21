@@ -90,6 +90,29 @@ class CatalogManagerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class TuiWorkflowRegressionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_model_edit_rejects_output_above_context_without_mutating(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = f"{directory}/opencode.json"
+            original = {
+                "providers": {"gpu": {"models": {"qwen": {
+                    "modelID": "qwen", "name": "Qwen",
+                    "limit": {"context": 8192, "output": 4096},
+                    "capabilities": {"tools": False},
+                }}}}
+            }
+            save_config(config_path, original, backup=False)
+            app = ProviderModelManager(config_path)
+            async with app.run_test() as pilot:
+                await pilot.pause()
+                app.finish_model_edit({
+                    "key": "qwen", "name": "Qwen", "model_id": "qwen",
+                    "context": "4096", "output": "8192", "tools": "false",
+                })
+                self.assertEqual(
+                    app.config["providers"]["gpu"]["models"]["qwen"]["limit"],
+                    {"context": 8192, "output": 4096},
+                )
+
     async def test_invalid_models_field_is_rendered_without_crashing(self):
         with tempfile.TemporaryDirectory() as directory:
             config_path = f"{directory}/opencode.json"
