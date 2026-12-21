@@ -1,10 +1,8 @@
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from opencode_model_setup.cli import _read_api_key, parse_args
-from opencode_model_setup.config import load_config
+from opencode_model_setup.server import ServerError
 from opencode_model_setup.manager import edit_model, set_default
 
 
@@ -31,7 +29,7 @@ class CredentialReuseTests(unittest.TestCase):
     def test_missing_referenced_environment_variable_is_actionable(self):
         args = parse_args(["--provider", "gpu", "--url", "http://localhost:8000/v1"])
         with patch.dict("os.environ", {}, clear=True), self.assertRaisesRegex(
-            Exception, "GPU_KEY"
+            ServerError, "GPU_KEY"
         ):
             _read_api_key(args, {"settings": {"apiKey": "{env:GPU_KEY}"}})
 
