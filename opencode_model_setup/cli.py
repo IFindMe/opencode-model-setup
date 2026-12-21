@@ -271,6 +271,11 @@ def configure_model(model: dict, auto: bool, args: argparse.Namespace,
         else:
             max_tokens_field = args.max_tokens_field
 
+    if output > context:
+        raise ValueError(
+            f"Max output tokens ({output}) cannot exceed the context window ({context})."
+        )
+
     entry = {
         "modelID": model_id,
         "name": name,
@@ -468,10 +473,14 @@ def _main(args: argparse.Namespace) -> int:
         preferred_key = existing_key_by_id.get(model["id"])
         if preferred_key:
             used_keys.discard(preferred_key)
-        key, entry = configure_model(
-            model, auto=args.yes, args=args, used_keys=used_keys,
-            preferred_key=preferred_key,
-        )
+        try:
+            key, entry = configure_model(
+                model, auto=args.yes, args=args, used_keys=used_keys,
+                preferred_key=preferred_key,
+            )
+        except ValueError as exc:
+            print(red(str(exc)))
+            return 2
         entries[key] = entry
 
     if args.test:
