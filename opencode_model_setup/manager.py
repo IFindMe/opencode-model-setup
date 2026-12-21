@@ -368,10 +368,13 @@ class ProviderModelManager(App):
         ("e", "edit_provider", "Edit provider"),
         ("m", "edit_model", "Edit model"),
         ("d", "set_default", "Set default"),
-        ("x", "remove_selected", "Remove"),
-        ("f", "refresh_catalog", "Refresh"),
-        ("i", "install_catalog_model", "Install"),
-        ("r", "reload", "Reload"),
+        ("ctrl+d", "clear_default", "Clear default"),
+        ("x", "remove_selected", "Remove model"),
+        ("shift+x", "remove_provider", "Remove provider"),
+        ("a", "discover", "Discover/add models"),
+        ("f", "refresh_catalog", "Refresh catalog"),
+        ("i", "install_catalog_model", "Install model"),
+        ("r", "reload", "Reload config"),
     ]
 
     def __init__(self, config_path: str, backup: bool = True) -> None:
@@ -435,7 +438,7 @@ class ProviderModelManager(App):
         providers = _providers(self.config)
         for provider_id, provider in providers.items():
             if not isinstance(provider, dict):
-                provider_table.add_row(provider_id, "[invalid]", "", key=provider_id)
+                provider_table.add_row(f"{provider_id} [invalid]", "—", key=provider_id)
                 continue
             settings = provider.get("settings", {})
             settings = settings if isinstance(settings, dict) else {}
@@ -452,6 +455,10 @@ class ProviderModelManager(App):
             self.populate_models()
         else:
             self.model_key = None
+            self.catalog_model_id = None
+            self.catalog_models = []
+            model_table.clear()
+            self.update_details()
         default = self.config.get("model", "(not set)")
         self.query_one("#summary", Static).update(
             f"Providers  {len(providers)}    ·    Default  {default}"
