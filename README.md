@@ -32,8 +32,9 @@ rename, set defaults, and remove providers or models offline. Discover models on
 
 ## Quick start
 
-Requires Python 3.10+ and an OpenAI-compatible server exposing `/v1/models`.
-The optional `--test` check also uses `/v1/chat/completions`.
+Requires Python 3.10+. Provider/model management works offline; server discovery requires
+an OpenAI-compatible `/v1/models` endpoint. The optional `--test` check also uses
+`/v1/chat/completions`.
 
 ### Run without installing
 
