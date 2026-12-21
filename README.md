@@ -68,7 +68,7 @@ when you want to query an OpenAI-compatible endpoint.
 ### Non-interactive setup
 
 ```bash
-opencode-model-setup \
+opencode-model-setup-add \
   --url http://gpu-box:8000/v1 \
   --provider local-gpu \
   --select all \
@@ -86,7 +86,7 @@ are not requested again:
 
 ```bash
 export LOCAL_LLM_API_KEY='your-token'
-opencode-model-setup \
+opencode-model-setup-add \
   --url https://gpu-box:8000/v1 \
   --api-key-env LOCAL_LLM_API_KEY \
   --provider local-gpu \
@@ -189,13 +189,13 @@ The options below belong to `opencode-model-setup-add`; the primary `opencode-mo
 List the models served by llama.cpp:
 
 ```bash
-opencode-model-setup --url http://gpu-box:8081/v1 --list
+opencode-model-setup-add --url http://gpu-box:8081/v1 --list
 ```
 
 Configure one exact model ID and inspect the generated config:
 
 ```bash
-opencode-model-setup \
+opencode-model-setup-add \
   --url http://gpu-box:8000/v1 \
   --provider unsloth-local \
   --select 'unsloth/Inkling-2-Mini-GGUF' \
@@ -205,7 +205,7 @@ opencode-model-setup \
 Configure all models and mark tool calling as supported:
 
 ```bash
-opencode-model-setup \
+opencode-model-setup-add \
   --url http://gpu-box:8000/v1 \
   --provider local-gpu \
   --select all \
