@@ -399,6 +399,7 @@ class ProviderModelManager(App):
             yield Button("Edit provider", id="edit-provider")
             yield Button("Edit model", id="edit-model")
             yield Button("Set default", id="default", variant="success")
+            yield Button("Clear default", id="clear-default", variant="warning")
             yield Button("Refresh", id="refresh-catalog")
             yield Button("Install model", id="install-catalog", variant="primary")
             yield Button("Discover", id="discover")

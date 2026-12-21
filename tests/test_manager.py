@@ -118,6 +118,8 @@ class TuiSmokeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(models.row_count, 1)
                 self.assertEqual(app.provider_id, "gpu")
                 self.assertEqual(app.model_key, "qwen")
+                clear_default = app.query_one("#clear-default")
+                self.assertTrue(clear_default.display)
 
 
 if __name__ == "__main__":
