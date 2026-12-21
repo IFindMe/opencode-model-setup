@@ -2,8 +2,8 @@ import unittest
 from unittest.mock import patch
 
 from opencode_model_setup.cli import _read_api_key, parse_args
-from opencode_model_setup.server import ServerError
 from opencode_model_setup.manager import edit_model, set_default
+from opencode_model_setup.server import ServerError
 
 
 class CredentialReuseTests(unittest.TestCase):
