@@ -443,7 +443,23 @@ def _main(args: argparse.Namespace) -> int:
     provider_name = args.provider_name or (default_provider_name if args.yes else ask("Provider display name", default_provider_name))
 
     entries = {}
-    used_keys = set()
+    existing_models = (
+        existing_provider.get("models", {})
+        if isinstance(existing_provider, dict)
+        and isinstance(existing_provider.get("models", {}), dict)
+        else {}
+    )
+    selected_ids = {model["id"] for model in chosen}
+    # Avoid silently replacing an unrelated model that happens to share a slug.
+    # A same-ID model using the generated key remains eligible for an in-place update.
+    used_keys = {
+        key for key, existing in existing_models.items()
+        if not (
+            isinstance(existing, dict)
+            and str(existing.get("modelID", key)) in selected_ids
+            and key == slugify(str(existing.get("modelID", key)))
+        )
+    }
     for model in chosen:
         key, entry = configure_model(model, auto=args.yes, args=args, used_keys=used_keys)
         entries[key] = entry
@@ -470,6 +486,8 @@ def _main(args: argparse.Namespace) -> int:
 
     try:
         provider = upsert_provider(config, provider_id, name=provider_name, base_url=url)
+        if args.provider_name:
+            provider["name"] = args.provider_name
         if api_key_env and not credential_reused:
             provider["settings"]["apiKey"] = "{env:" + api_key_env + "}"
         elif api_key and not args.yes and not credential_reused:
