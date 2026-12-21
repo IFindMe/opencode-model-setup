@@ -520,16 +520,18 @@ class ProviderModelManager(App):
         selected_provider = bool(self.provider_id)
         installed = bool(self.model_key)
         pending = bool(self.catalog_model_id)
+        provider_context = selected_provider and not installed and not pending
+        is_default = installed and self.config.get("model") == f"{self.provider_id}/{self.model_key}"
         visibility = {
-            "edit-provider": selected_provider,
+            "edit-provider": provider_context,
             "edit-model": installed,
-            "default": installed and self.config.get("model") != f"{self.provider_id}/{self.model_key}",
-            "clear-default": installed and self.config.get("model") == f"{self.provider_id}/{self.model_key}",
+            "default": installed and not is_default,
+            "clear-default": is_default,
             "refresh-catalog": selected_provider,
             "install-catalog": pending,
-            "discover": not selected_provider,
+            "discover": True,
             "remove": installed,
-            "remove-provider": selected_provider,
+            "remove-provider": provider_context,
         }
         for button_id, visible in visibility.items():
             self.query_one(f"#{button_id}", Button).display = visible
