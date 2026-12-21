@@ -15,7 +15,8 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static
 
-from .config import DEFAULT_CONFIG, ConfigError, load_config, save_config
+from .config import DEFAULT_CONFIG, ConfigError, load_config, save_config, upsert_model
+from .server import ServerError, detect_context, fetch_models, model_status, normalize_url
 
 
 def _ask(prompt: str, default: str = "") -> str:
@@ -371,6 +372,8 @@ class ProviderModelManager(App):
         ("x", "remove_selected", "Remove model"),
         ("shift+x", "remove_provider", "Remove provider"),
         ("a", "discover", "Discover"),
+        ("f", "refresh_catalog", "Refresh catalog"),
+        ("i", "install_catalog_model", "Install model"),
         ("r", "reload", "Reload"),
     ]
 
@@ -381,6 +384,8 @@ class ProviderModelManager(App):
         self.config: dict = {}
         self.provider_id: str | None = None
         self.model_key: str | None = None
+        self.catalog_models: list[dict] = []
+        self.catalog_model_id: str | None = None
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -398,7 +403,9 @@ class ProviderModelManager(App):
             yield Button("Edit model [m]", id="edit-model")
             yield Button("Set default [d]", id="default", variant="success")
             yield Button("Clear default [Ctrl+D]", id="clear-default")
-            yield Button("Discover/add [a]", id="discover", variant="primary")
+            yield Button("Refresh catalog [f]", id="refresh-catalog")
+            yield Button("Install pending [i]", id="install-catalog", variant="primary")
+            yield Button("Discover/add [a]", id="discover")
             yield Button("Remove model [x]", id="remove", variant="error")
             yield Button("Remove provider [X]", id="remove-provider", variant="error")
             yield Button("Reload [r]", id="reload")
@@ -409,7 +416,7 @@ class ProviderModelManager(App):
         providers = self.query_one("#providers", DataTable)
         providers.add_columns("Provider ID", "Name", "Endpoint")
         models = self.query_one("#models", DataTable)
-        models.add_columns("Model key", "Display name", "API model ID", "Context")
+        models.add_columns("Model key / API ID", "Display name", "API model ID", "Context", "Status")
         self.reload_config()
 
     def notify_status(self, message: str, severity: str = "information") -> None:
@@ -465,30 +472,45 @@ class ProviderModelManager(App):
         if not isinstance(provider, dict):
             return
         models = _models(provider)
+        installed_by_id = {}
         for key, model in models.items():
             if not isinstance(model, dict):
-                table.add_row(key, "[invalid]", "", "", key=key)
+                table.add_row(key, "[invalid]", "", "", "Installed", key="installed:" + key)
                 continue
+            model_id = str(model.get("modelID", key))
+            installed_by_id[model_id] = key
             limit = model.get("limit", {})
             context = limit.get("context", "") if isinstance(limit, dict) else ""
-            table.add_row(
-                key,
-                str(model.get("name", key)),
-                str(model.get("modelID", key)),
-                str(context),
-                key=key,
-            )
-        if models:
-            self.model_key = next(iter(models))
+            table.add_row(key, str(model.get("name", key)), model_id, str(context),
+                          "Installed", key="installed:" + key)
+        for item in self.catalog_models:
+            model_id = item["id"]
+            if model_id in installed_by_id:
+                continue
+            context = detect_context(item) or ""
+            display_name = str(item.get("name") or item.get("display_name") or model_id)
+            table.add_row(model_id, display_name, model_id, str(context),
+                          "Pending", key="pending:" + model_id)
+        if table.row_count:
             table.move_cursor(row=0)
         self.update_details()
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.data_table.id == "providers":
-            self.provider_id = str(event.row_key.value)
+            selected_provider = str(event.row_key.value)
+            if selected_provider != self.provider_id:
+                self.catalog_models = []
+                self.catalog_model_id = None
+            self.provider_id = selected_provider
             self.populate_models()
         elif event.data_table.id == "models":
-            self.model_key = str(event.row_key.value)
+            row_key = str(event.row_key.value)
+            if row_key.startswith("installed:"):
+                self.model_key = row_key.removeprefix("installed:")
+                self.catalog_model_id = None
+            elif row_key.startswith("pending:"):
+                self.model_key = None
+                self.catalog_model_id = row_key.removeprefix("pending:")
             self.update_details()
 
     def update_details(self) -> None:
@@ -501,7 +523,17 @@ class ProviderModelManager(App):
             details.update("Invalid provider entry.")
             return
         if not self.model_key:
-            details.update(f"Provider: {self.provider_id}\nNo models configured.")
+            if self.catalog_model_id:
+                item = next((entry for entry in self.catalog_models
+                             if entry["id"] == self.catalog_model_id), {})
+                details.update(
+                    f"Provider: {self.provider_id}    Model: {self.catalog_model_id}    [PENDING]\n"
+                    f"Name: {item.get('name') or item.get('display_name') or self.catalog_model_id}\n"
+                    f"Context: {detect_context(item) or 'unknown'}    "
+                    f"Server status: {model_status(item)}"
+                )
+            else:
+                details.update(f"Provider: {self.provider_id}\nNo models configured. Refresh the provider catalog.")
             return
         model = _models(provider).get(self.model_key, {})
         if not isinstance(model, dict):
@@ -535,6 +567,8 @@ class ProviderModelManager(App):
             "default": self.action_set_default,
             "clear-default": self.action_clear_default,
             "discover": self.action_discover,
+            "refresh-catalog": self.action_refresh_catalog,
+            "install-catalog": self.action_install_catalog_model,
             "remove": self.action_remove,
             "remove-provider": self.action_remove_provider,
             "reload": self.reload_config,
@@ -718,6 +752,85 @@ class ProviderModelManager(App):
             self.config.pop("model", None)
         self.provider_id = next(iter(_providers(self.config)), None)
         self.model_key = None
+        self.save_changes()
+
+    def action_refresh_catalog(self) -> None:
+        if not self.provider_id:
+            self.notify_status("Select a provider first.", "warning")
+            return
+        provider = _providers(self.config).get(self.provider_id, {})
+        settings = provider.get("settings", {}) if isinstance(provider, dict) else {}
+        if not isinstance(settings, dict) or not settings.get("baseURL"):
+            self.notify_status("Selected provider has no baseURL configured.", "error")
+            return
+        try:
+            url = normalize_url(str(settings["baseURL"]))
+            credential = settings.get("apiKey", "")
+            if isinstance(credential, str) and credential.startswith("{env:") and credential.endswith("}"):
+                env_name = credential[5:-1]
+                credential = os.environ.get(env_name, "")
+                if not credential:
+                    raise ServerError(f"Environment variable {env_name} is unset or empty.")
+            if not isinstance(credential, str):
+                credential = ""
+            self.catalog_models = fetch_models(url, credential)
+            self.catalog_model_id = None
+            self.model_key = None
+            self.populate_models()
+            configured = _models(provider)
+            installed_ids = {
+                str(model.get("modelID", key))
+                for key, model in configured.items() if isinstance(model, dict)
+            }
+            pending = sum(item["id"] not in installed_ids for item in self.catalog_models)
+            self.notify_status(
+                f"Catalog refreshed: {len(self.catalog_models)} available, {pending} pending."
+            )
+        except (ServerError, ConfigError) as exc:
+            self.notify_status(f"Catalog refresh failed: {exc}", "error")
+
+    def action_install_catalog_model(self) -> None:
+        if not self.provider_id or not self.catalog_model_id:
+            self.notify_status("Select a pending catalog model first.", "warning")
+            return
+        provider = _providers(self.config).get(self.provider_id, {})
+        if not isinstance(provider, dict):
+            self.notify_status("Invalid provider entry.", "error")
+            return
+        item = next((entry for entry in self.catalog_models
+                     if entry["id"] == self.catalog_model_id), None)
+        if item is None:
+            self.notify_status("Catalog entry is no longer available; refresh the catalog.", "error")
+            return
+        model_id = item["id"]
+        model_key = re.sub(r"[^A-Za-z0-9._-]+", "-", model_id).strip(".-_") or "model"
+        if not model_key[0].isalnum():
+            model_key = "model-" + model_key
+        models = _models(provider)
+        base_key = model_key
+        suffix = 2
+        while model_key in models:
+            existing = models[model_key]
+            existing_id = existing.get("modelID", model_key) if isinstance(existing, dict) else None
+            if existing_id == model_id:
+                self.notify_status("This model is already installed.", "warning")
+                return
+            model_key = f"{base_key}-{suffix}"
+            suffix += 1
+        context = detect_context(item) or 32768
+        entry = {
+            "modelID": model_id,
+            "name": str(item.get("name") or item.get("display_name") or model_id),
+            "capabilities": {"tools": False, "input": ["text"], "output": ["text"]},
+            "limit": {"context": context, "output": min(8192, context)},
+        }
+        try:
+            upsert_model(provider, model_key, entry)
+        except ConfigError as exc:
+            self.notify_status(str(exc), "error")
+            return
+        self.model_key = model_key
+        self.catalog_model_id = None
         self.save_changes()
 
     def action_discover(self) -> None:
