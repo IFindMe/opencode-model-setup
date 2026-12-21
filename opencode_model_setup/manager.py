@@ -320,6 +320,8 @@ def run_manager(config_path: str, backup: bool = True) -> int:
                 else:
                     config = before
                     print("Changes discarded.")
+            elif config != before:
+                config = before
         except (EOFError, KeyboardInterrupt):
             print("\nExiting.")
             return 130
