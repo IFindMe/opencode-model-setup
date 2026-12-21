@@ -466,6 +466,7 @@ class ProviderModelManager(App):
         table = self.query_one("#models", DataTable)
         table.clear()
         self.model_key = None
+        self.catalog_model_id = None
         if not self.provider_id:
             return
         provider = _providers(self.config).get(self.provider_id, {})
@@ -483,6 +484,8 @@ class ProviderModelManager(App):
             context = limit.get("context", "") if isinstance(limit, dict) else ""
             table.add_row(key, str(model.get("name", key)), model_id, str(context),
                           "Installed", key="installed:" + key)
+            if self.model_key is None and self.catalog_model_id is None:
+                self.model_key = key
         for item in self.catalog_models:
             model_id = item["id"]
             if model_id in installed_by_id:
@@ -491,6 +494,8 @@ class ProviderModelManager(App):
             display_name = str(item.get("name") or item.get("display_name") or model_id)
             table.add_row(model_id, display_name, model_id, str(context),
                           "Pending", key="pending:" + model_id)
+            if self.model_key is None and self.catalog_model_id is None:
+                self.catalog_model_id = model_id
         if table.row_count:
             table.move_cursor(row=0)
         self.update_details()
