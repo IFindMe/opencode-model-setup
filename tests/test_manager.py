@@ -44,7 +44,7 @@ class ManagerTests(unittest.TestCase):
                 "modelID": "org/model", "name": "Model", "custom": {"keep": True}
             }}}},
         }
-        answers = iter(["1", "1", "", "", "y", "new-key"])
+        answers = iter(["1", "1", "", "", "n", "y", "new-key"])
         with patch("builtins.input", side_effect=lambda _: next(answers)):
             self.assertTrue(edit_model(config))
         models = config["providers"]["gpu"]["models"]
