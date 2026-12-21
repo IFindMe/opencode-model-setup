@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opencode-model-setup"
-version = "1.1.0"
-description = "Discover OpenAI-compatible models and safely configure them in OpenCode"
+version = "1.2.0"
+description = "Manage OpenCode providers and models and configure compatible LLM servers"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "IFindMe" }]
