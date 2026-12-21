@@ -216,7 +216,7 @@ opencode-model-setup-add \
 Use a separate config file:
 
 ```bash
-opencode-model-setup --config ./opencode.json --url http://127.0.0.1:1234/v1
+opencode-model-setup-add --config ./opencode.json --url http://127.0.0.1:1234/v1
 ```
 
 ## How compatibility fields work
