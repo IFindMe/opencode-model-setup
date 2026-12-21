@@ -137,7 +137,7 @@ if [[ ! -x "$VENV_DIR/bin/python" ]]; then
 fi
 
 info "Installing package"
-"$VENV_DIR/bin/python" -m pip install --disable-pip-version-check --no-deps --force-reinstall "$SOURCE_DIR"
+"$VENV_DIR/bin/python" -m pip install --disable-pip-version-check --force-reinstall "$SOURCE_DIR"
 
 info "Creating command links"
 for command_name in "${COMMANDS[@]}"; do
