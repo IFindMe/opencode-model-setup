@@ -607,6 +607,11 @@ class ProviderModelManager(App):
         self.update_action_bar()
 
     def save_changes(self) -> None:
+        # A config mutation invalidates any catalog response fetched against the
+        # previous provider URL or model set.
+        self._catalog_refresh_generation += 1
+        self._catalog_refreshing = False
+        self.query_one("#refresh-catalog", Button).disabled = False
         try:
             backup_path = save_config(self.config_path, self.config, backup=self.backup)
             self.refresh_tables()
