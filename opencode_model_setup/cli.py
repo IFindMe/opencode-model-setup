@@ -296,7 +296,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="opencode-model-setup-add",
         description="Discover OpenAI-compatible models and configure an OpenCode provider.",
-        epilog="Example: opencode-model-setup --url http://gpu-box:8000/v1 --select all --yes",
+        epilog="Example: opencode-model-setup-add --url http://gpu-box:8000/v1 --select all --yes",
     )
     parser.add_argument("--url", help=f"Server base URL (default: {DEFAULT_URL})")
     key_group = parser.add_mutually_exclusive_group()
