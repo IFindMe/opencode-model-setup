@@ -366,6 +366,7 @@ class ProviderModelManager(App):
         ("e", "edit_provider", "Edit provider"),
         ("m", "edit_model", "Edit model"),
         ("d", "set_default", "Set default"),
+        ("ctrl+d", "clear_default", "Clear default"),
         ("x", "remove_selected", "Remove model"),
         ("shift+x", "remove_provider", "Remove provider"),
         ("a", "discover", "Discover"),
@@ -395,6 +396,7 @@ class ProviderModelManager(App):
             yield Button("Edit provider [e]", id="edit-provider")
             yield Button("Edit model [m]", id="edit-model")
             yield Button("Set default [d]", id="default", variant="success")
+            yield Button("Clear default [Ctrl+D]", id="clear-default")
             yield Button("Discover/add [a]", id="discover", variant="primary")
             yield Button("Remove model [x]", id="remove", variant="error")
             yield Button("Remove provider [X]", id="remove-provider", variant="error")
@@ -530,6 +532,7 @@ class ProviderModelManager(App):
             "edit-provider": self.action_edit_provider,
             "edit-model": self.action_edit_model,
             "default": self.action_set_default,
+            "clear-default": self.action_clear_default,
             "discover": self.action_discover,
             "remove": self.action_remove,
             "remove-provider": self.action_remove_provider,
@@ -659,6 +662,13 @@ class ProviderModelManager(App):
             self.notify_status("Select a model first.", "warning")
             return
         self.config["model"] = f"{self.provider_id}/{self.model_key}"
+        self.save_changes()
+
+    def action_clear_default(self) -> None:
+        if "model" not in self.config:
+            self.notify_status("No default model is currently configured.", "warning")
+            return
+        self.config.pop("model", None)
         self.save_changes()
 
     def action_remove(self) -> None:
