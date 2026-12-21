@@ -12,6 +12,7 @@ from opencode_model_setup.cli import (
     _unique_model_key,
     configure_model,
     main,
+    select_interactive,
     parse_args,
     resolve_select_arg,
     slugify,
@@ -26,6 +27,18 @@ class SelectionTests(unittest.TestCase):
     def test_selection_uses_display_order_and_model_ids(self):
         self.assertEqual([m["id"] for m in resolve_select_arg("1,3", self.models, self.order)], ["b", "c"])
         self.assertEqual([m["id"] for m in resolve_select_arg("a,b", self.models, self.order)], ["a", "b"])
+
+    def test_interactive_selection_preserves_case_sensitive_model_ids(self):
+        models = [{"id": "Qwen/Qwen3-Model"}, {"id": "org/Other"}]
+        with patch("builtins.input", return_value="Qwen/Qwen3-Model"):
+            selected = select_interactive(models, [0, 1])
+        self.assertEqual([model["id"] for model in selected], ["Qwen/Qwen3-Model"])
+
+    def test_interactive_commands_remain_case_insensitive(self):
+        models = [{"id": "Qwen/Qwen3-Model"}]
+        with patch("builtins.input", return_value="ALL"):
+            selected = select_interactive(models, [0])
+        self.assertEqual([model["id"] for model in selected], ["Qwen/Qwen3-Model"])
 
     def test_ranges_are_validated_and_deduplicated(self):
         self.assertEqual([m["id"] for m in resolve_select_arg("1-2,2", self.models, self.order)], ["b", "a"])
