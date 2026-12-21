@@ -10,6 +10,7 @@ import getpass
 import os
 import re
 
+from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
@@ -386,6 +387,8 @@ class ProviderModelManager(App):
         self.model_key: str | None = None
         self.catalog_models: list[dict] = []
         self.catalog_model_id: str | None = None
+        self._catalog_refresh_generation = 0
+        self._catalog_refreshing = False
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -423,6 +426,9 @@ class ProviderModelManager(App):
         self.notify(message, severity=severity, timeout=4)
 
     def reload_config(self) -> None:
+        self._catalog_refresh_generation += 1
+        self._catalog_refreshing = False
+        self.query_one("#refresh-catalog", Button).disabled = False
         try:
             self.config = load_config(self.config_path)
             self.refresh_tables()
@@ -471,17 +477,25 @@ class ProviderModelManager(App):
         self.model_key = None
         self.catalog_model_id = None
         if not self.provider_id:
+            self.update_details()
+            self.update_action_bar()
             return
         provider = _providers(self.config).get(self.provider_id, {})
         if not isinstance(provider, dict):
             self.update_details()
             self.update_action_bar()
             return
-        models = _models(provider)
+        try:
+            models = _models(provider)
+        except ConfigError as exc:
+            table.add_row("[invalid models configuration]", "—", "Invalid", key="invalid:models")
+            self.query_one("#details", Static).update(str(exc))
+            self.update_action_bar()
+            return
         installed_by_id = {}
         for key, model in models.items():
             if not isinstance(model, dict):
-                table.add_row(key, "—", "Installed", key="installed:" + key)
+                table.add_row(key, "—", "Invalid", key="installed:" + key)
                 continue
             model_id = str(model.get("modelID", key))
             installed_by_id[model_id] = key
@@ -497,8 +511,7 @@ class ProviderModelManager(App):
                 continue
             context = detect_context(item) or ""
             display_name = str(item.get("name") or item.get("display_name") or model_id)
-            table.add_row(display_name, str(context or "—"),
-                          "Pending", key="pending:" + model_id)
+            table.add_row(display_name, str(context or "—"), "Pending", key="pending:" + model_id)
             if self.model_key is None and self.catalog_model_id is None:
                 self.catalog_model_id = model_id
         if table.row_count:
@@ -510,6 +523,9 @@ class ProviderModelManager(App):
         if event.data_table.id == "providers":
             selected_provider = str(event.row_key.value)
             if selected_provider != self.provider_id:
+                self._catalog_refresh_generation += 1
+                self._catalog_refreshing = False
+                self.query_one("#refresh-catalog", Button).disabled = False
                 self.catalog_models = []
                 self.catalog_model_id = None
             self.provider_id = selected_provider
@@ -555,6 +571,11 @@ class ProviderModelManager(App):
         if not isinstance(provider, dict):
             details.update("Invalid provider entry.")
             return
+        try:
+            models = _models(provider)
+        except ConfigError as exc:
+            details.update(str(exc))
+            return
         if not self.model_key:
             if self.catalog_model_id:
                 item = next((entry for entry in self.catalog_models
@@ -565,9 +586,12 @@ class ProviderModelManager(App):
                     f"Server: {model_status(item)}"
                 )
             else:
-                details.update(f"{self.provider_id}  ·  No configured models. Refresh the catalog to discover available models.")
+                details.update(
+                    f"{self.provider_id}  ·  No configured models. "
+                    "Refresh the catalog to discover available models."
+                )
             return
-        model = _models(provider).get(self.model_key, {})
+        model = models.get(self.model_key, {})
         if not isinstance(model, dict):
             details.update("Invalid model entry.")
             return
@@ -618,7 +642,11 @@ class ProviderModelManager(App):
         if not isinstance(provider, dict):
             self.notify_status("Invalid provider entry.", "error")
             return
-        settings = _provider_settings(provider)
+        try:
+            settings = _provider_settings(provider)
+        except ConfigError as exc:
+            self.notify_status(str(exc), "error")
+            return
         self.push_screen(EditDialog(
             f"Edit provider: {self.provider_id}",
             [
@@ -634,14 +662,25 @@ class ProviderModelManager(App):
         if values is None or not self.provider_id:
             return
         provider = _providers(self.config)[self.provider_id]
-        settings = _provider_settings(provider)
+        try:
+            settings = _provider_settings(provider)
+        except ConfigError as exc:
+            self.notify_status(str(exc), "error")
+            return
         env_name = values["env"].strip()
         if env_name and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", env_name):
             self.notify_status("Invalid environment variable name.", "error")
             return
-        provider["name"] = values["name"].strip() or self.provider_id
+        normalized_url = None
         if values["url"].strip():
-            settings["baseURL"] = values["url"].strip()
+            try:
+                normalized_url = normalize_url(values["url"].strip())
+            except ServerError as exc:
+                self.notify_status(f"Invalid base URL: {exc}", "error")
+                return
+        provider["name"] = values["name"].strip() or self.provider_id
+        if normalized_url:
+            settings["baseURL"] = normalized_url
         secret = values["credential"]
         if values["remove_key"].strip() == "REMOVE":
             settings.pop("apiKey", None)
@@ -655,7 +694,11 @@ class ProviderModelManager(App):
         if not self.provider_id or not self.model_key:
             self.notify_status("Select a model first.", "warning")
             return
-        model = _models(_providers(self.config)[self.provider_id])[self.model_key]
+        try:
+            model = _models(_providers(self.config)[self.provider_id])[self.model_key]
+        except ConfigError as exc:
+            self.notify_status(str(exc), "error")
+            return
         if not isinstance(model, dict):
             self.notify_status("Invalid model entry.", "error")
             return
@@ -791,36 +834,91 @@ class ProviderModelManager(App):
         if not self.provider_id:
             self.notify_status("Select a provider first.", "warning")
             return
-        provider = _providers(self.config).get(self.provider_id, {})
-        settings = provider.get("settings", {}) if isinstance(provider, dict) else {}
+        if self._catalog_refreshing:
+            self.notify_status("A catalog refresh is already running.", "warning")
+            return
+        provider_id = self.provider_id
+        provider = _providers(self.config).get(provider_id, {})
+        if not isinstance(provider, dict):
+            self.notify_status("Invalid provider entry.", "error")
+            return
+        settings = provider.get("settings", {})
         if not isinstance(settings, dict) or not settings.get("baseURL"):
-            self.notify_status("Selected provider has no baseURL configured.", "error")
+            self.notify_status("Selected provider has no valid baseURL configured.", "error")
             return
         try:
             url = normalize_url(str(settings["baseURL"]))
             credential = settings.get("apiKey", "")
             if isinstance(credential, str) and credential.startswith("{env:") and credential.endswith("}"):
                 env_name = credential[5:-1]
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", env_name):
+                    raise ServerError("Provider has an invalid API-key environment reference.")
                 credential = os.environ.get(env_name, "")
                 if not credential:
                     raise ServerError(f"Environment variable {env_name} is unset or empty.")
             if not isinstance(credential, str):
                 credential = ""
-            self.catalog_models = fetch_models(url, credential)
-            self.catalog_model_id = None
-            self.model_key = None
-            self.populate_models()
-            configured = _models(provider)
-            installed_ids = {
-                str(model.get("modelID", key))
-                for key, model in configured.items() if isinstance(model, dict)
-            }
-            pending = sum(item["id"] not in installed_ids for item in self.catalog_models)
-            self.notify_status(
-                f"Catalog refreshed: {len(self.catalog_models)} available, {pending} pending."
-            )
-        except (ServerError, ConfigError) as exc:
+        except ServerError as exc:
             self.notify_status(f"Catalog refresh failed: {exc}", "error")
+            return
+        self._catalog_refresh_generation += 1
+        generation = self._catalog_refresh_generation
+        self._catalog_refreshing = True
+        self.query_one("#refresh-catalog", Button).disabled = True
+        self.notify_status(f"Refreshing catalog for {provider_id}…")
+        self._fetch_catalog_worker(provider_id, url, credential, generation)
+
+    @work(thread=True, exclusive=True, group="catalog-refresh")
+    def _fetch_catalog_worker(
+        self, provider_id: str, url: str, credential: str, generation: int
+    ) -> None:
+        try:
+            models = fetch_models(url, credential)
+            error = None
+        except Exception as exc:
+            models = None
+            error = str(exc)
+        try:
+            self.call_from_thread(
+                self._finish_catalog_refresh, provider_id, generation, models, error
+            )
+        except RuntimeError:
+            return
+
+    def _finish_catalog_refresh(
+        self, provider_id: str, generation: int,
+        models: list[dict] | None, error: str | None,
+    ) -> None:
+        if generation != self._catalog_refresh_generation:
+            return
+        self._catalog_refreshing = False
+        self.query_one("#refresh-catalog", Button).disabled = False
+        if provider_id != self.provider_id:
+            return
+        if error is not None or models is None:
+            self.notify_status(f"Catalog refresh failed: {error or 'unknown error'}", "error")
+            return
+        provider = _providers(self.config).get(provider_id, {})
+        if not isinstance(provider, dict):
+            self.notify_status("Provider changed while refreshing; discard the result.", "warning")
+            return
+        try:
+            configured = _models(provider)
+        except ConfigError as exc:
+            self.notify_status(str(exc), "error")
+            return
+        self.catalog_models = models
+        self.catalog_model_id = None
+        self.model_key = None
+        self.populate_models()
+        installed_ids = {
+            str(model.get("modelID", key))
+            for key, model in configured.items() if isinstance(model, dict)
+        }
+        pending = sum(item["id"] not in installed_ids for item in models)
+        self.notify_status(
+            f"Catalog refreshed: {len(models)} available, {pending} pending."
+        )
 
     def action_install_catalog_model(self) -> None:
         if not self.provider_id or not self.catalog_model_id:
@@ -839,7 +937,11 @@ class ProviderModelManager(App):
         model_key = re.sub(r"[^A-Za-z0-9._-]+", "-", model_id).strip(".-_") or "model"
         if not model_key[0].isalnum():
             model_key = "model-" + model_key
-        models = _models(provider)
+        try:
+            models = _models(provider)
+        except ConfigError as exc:
+            self.notify_status(str(exc), "error")
+            return
         base_key = model_key
         suffix = 2
         while model_key in models:
